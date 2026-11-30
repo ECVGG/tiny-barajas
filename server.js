@@ -10,8 +10,13 @@ const PUB = path.join(__dirname, 'public');
 const LAT = 40.4936, LON = -3.5668;
 const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
 const BBOX = '40.435,-3.630,40.555,-3.510';
-const OVERPASS = `[out:json][timeout:90];(way["aeroway"~"^(runway|taxiway|apron|terminal|hangar)$"](${BBOX});way["building"](${BBOX});node["aeroway"~"^(gate|parking_position)$"](${BBOX}););out geom;`;
-const MAPFILE = path.join(__dirname, 'map-cache-v2.json');
+const OVERPASS = `[out:json][timeout:120][maxsize:268435456][bbox:${BBOX}];(
+way["aeroway"];relation["aeroway"];node["aeroway"~"^(gate|parking_position)$"];
+way["building"];relation["building"];way["man_made"="tower"];
+way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|service)(_link)?$"];
+way["railway"="rail"];way["natural"~"^(water|wood)$"];way["landuse"~"^(grass|forest|residential|industrial|commercial)$"];
+way["leisure"="park"];way["amenity"="parking"];);out geom;`;
+const MAPFILE = path.join(__dirname, 'map-cache-v3.json');
 const cache = new Map();
 
 // Una sola petición por clave y periodo, aunque haya muchas pestañas.
@@ -24,25 +29,41 @@ function cached(key, ttl, load) {
   return p;
 }
 async function get(url, opts = {}) {
-  const r = await fetch(url, { ...opts, headers: { ...UA, ...opts.headers }, signal: AbortSignal.timeout(60000) });
+  const r = await fetch(url, { ...opts, headers: { ...UA, ...opts.headers }, signal: opts.signal || AbortSignal.timeout(150000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
 
+// Prueba cada fuente en orden hasta que una responda con datos válidos.
+async function firstOk(urls, load, valid) {
+  let error;
+  for (const url of urls) {
+    try {
+      const data = await load(url);
+      if (valid(data)) return data;
+      error = new Error('respuesta no válida de ' + url);
+    } catch (e) { error = e; }
+  }
+  throw error;
+}
+
 const api = {
-  aircraft: () => cached('ac', 4000, () => get(`https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`)),
+  aircraft: () => cached('ac', 2500, () => firstOk([
+    `https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`,
+    `https://api.adsb.lol/v2/point/${LAT}/${LON}/25`,
+    `https://api.airplanes.live/v2/point/${LAT}/${LON}/25`,
+  ], (u) => get(u, { signal: AbortSignal.timeout(4000) }), (d) => Array.isArray(d?.ac || d?.aircraft))
+    .then((d) => ({ ac: d.ac || d.aircraft }))),
   metar: () => cached('metar', 300000, () => get('https://aviationweather.gov/api/data/metar?ids=LEMD&format=json')),
   route: (cs) => cached('r' + cs, 3600000, () => get(`https://api.adsbdb.com/v0/callsign/${cs}`)),
   map: () => cached('map', 86400000, async () => {
     if (fs.existsSync(MAPFILE)) return JSON.parse(fs.readFileSync(MAPFILE, 'utf8'));
-    const data = await get('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(OVERPASS),
-    });
-    if (!data?.elements?.length) throw new Error('mapa vacío');
+    const data = await firstOk(
+      ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
+      (url) => get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(OVERPASS) }),
+      (d) => d?.elements?.length && !d.remark);
     fs.writeFileSync(MAPFILE, JSON.stringify(data));
     return data;
   }),
@@ -53,13 +74,20 @@ function demo(name) {
   if (name === 'metar') return [{ rawOb: 'DEMO (parte ficticio)' }];
   if (name === 'route') return null;
   if (name === 'map') {
-    const way = (tags, pts) => ({ type: 'way', tags, geometry: pts.map(([lat, lon]) => ({ lat, lon })) });
-    return { elements: [
-      way({ aeroway: 'runway' }, [[40.533, -3.559], [40.495, -3.559]]),
-      way({ aeroway: 'runway' }, [[40.500, -3.575], [40.462, -3.545]]),
-      way({ aeroway: 'taxiway' }, [[40.530, -3.564], [40.480, -3.567]]),
-      way({ aeroway: 'terminal' }, [[40.492, -3.595], [40.492, -3.591], [40.468, -3.591], [40.468, -3.595], [40.492, -3.595]]),
-    ] };
+    let id = 0;
+    const way = (tags, pts) => ({ type: 'way', id: ++id, tags, geometry: pts.map(([lat, lon]) => ({ lat, lon })) });
+    const box = (tags, a, b, c, d) => way(tags, [[a, b], [c, b], [c, d], [a, d], [a, b]]);
+    const els = [
+      box({ aeroway: 'apron' }, 40.466, -3.592, 40.494, -3.570),
+      way({ aeroway: 'runway', ref: '18L/36R' }, [[40.5000, -3.559], [40.4690, -3.559]]),
+      way({ aeroway: 'taxiway' }, [[40.5000, -3.564], [40.4650, -3.564]]),
+      box({ aeroway: 'terminal' }, 40.470, -3.590, 40.490, -3.587),
+      box({ landuse: 'forest' }, 40.474, -3.602, 40.484, -3.595),
+      box({ natural: 'water' }, 40.486, -3.602, 40.490, -3.596),
+      way({ highway: 'motorway' }, [[40.460, -3.594], [40.500, -3.594]]),
+    ];
+    for (let i = 0; i < 12; i++) els.push(way({ aeroway: 'jet_bridge' }, [[40.4712 + i * 0.0016, -3.587], [40.4712 + i * 0.0016, -3.5862]]));
+    return { elements: els };
   }
   const t = Date.now() / 1000;
   return { ac: ['IBE0001', 'AEA0002', 'RYR0003', 'DLH0004'].map((flight, i) => {
