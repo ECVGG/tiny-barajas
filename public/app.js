@@ -43,6 +43,7 @@ const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terre
 const scene = { ground: [], lines: [], marks: [], blocks: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {
+  if (tiled) { gates = tiled.gates; $('mapstatus').textContent = ''; return; }
   // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
   if (!done.size) try {
     const r = await fetch('/scene.json');
@@ -92,8 +93,12 @@ function drawGates() {
 }
 map.on('moveend', drawGates);
 
-map.on('load', () => {
-  Scene.addLayers(map);
+// Teselas ya generadas (web publicada); si no existen, se usa el modo local.
+const tileIndex = fetch('/tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+let tiled = null;
+map.on('load', async () => {
+  tiled = await tileIndex;
+  Scene.addLayers(map, tiled);
   for (const id of ['shadows', 'planes']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0 });
   map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': '#1a2030', 'fill-opacity': 0.3 } });
   map.addLayer({ id: 'planes', type: 'fill-extrusion', source: 'planes',
@@ -104,6 +109,8 @@ map.on('load', () => {
 });
 
 async function poll() {
+  // Con la pestaña oculta no se piden datos.
+  if (document.hidden) return setTimeout(poll, 3000);
   try {
     const d = await load('/api/aircraft');
     const now = Date.now();

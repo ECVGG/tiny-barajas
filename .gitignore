@@ -1,2 +1,4 @@
 map-cache*.json
 node_modules/
+public/scene.json
+public/tiles/

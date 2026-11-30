@@ -159,10 +159,11 @@ const Scene = (() => {
     10, ['*', ['+', ['get', 'w'], extra], 1024 / (78271.5 * Math.cos(LAT0 * Math.PI / 180))],
     20, ['*', ['+', ['get', 'w'], extra], 1048576 / (78271.5 * Math.cos(LAT0 * Math.PI / 180))]];
 
-  function addLayers(map) {
+  function addLayers(map, tiled) {
     const empty = { type: 'FeatureCollection', features: [] };
-    for (const id of ['ground', 'lines', 'marks', 'blocks']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
-    const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, source, paint, ...extra });
+    if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.pbf'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [-3.66, 40.41, -3.48, 40.58] });
+    else for (const id of ['ground', 'lines', 'marks', 'blocks']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
+    const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
     add('ground', 'fill', 'ground', { 'fill-color': ['match', ['get', 'kind'], 'field', '#8fae58', 'urban', '#d9cbb0', 'grass', '#86b455', 'wood', '#6c9c4b', 'parking', '#8e9096', 'apron', '#d6c3a4', 'water', '#3f7d87', '#8fae58'] });
     add('road-edge', 'line', 'lines', { 'line-color': '#eee7d6', 'line-width': metres(3) }, only('road'));

@@ -1,0 +1,42 @@
+name: Publicar
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Recuperar el mapa descargado
+        uses: actions/cache/restore@v4
+        with:
+          path: map-cache-*.json
+          key: osm-${{ hashFiles('server.js') }}-${{ github.run_id }}
+          restore-keys: osm-${{ hashFiles('server.js') }}-
+      - name: Generar la maqueta
+        run: npm run build-map
+      - name: Guardar lo descargado
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: map-cache-*.json
+          key: osm-${{ hashFiles('server.js') }}-${{ github.run_id }}
+      - run: npm run build-tiles
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: public
+      - name: Publicar en Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 deploy

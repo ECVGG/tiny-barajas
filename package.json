@@ -3,8 +3,20 @@
   "version": "0.1.0",
   "description": "Maqueta en vivo de Madrid-Barajas",
   "author": "ECVGG (https://github.com/ECVGG)",
-  "contributors": ["ECVGG (https://github.com/ECVGG)"],
+  "contributors": [
+    "ECVGG (https://github.com/ECVGG)"
+  ],
   "license": "MIT",
-  "engines": { "node": ">=18" },
-  "scripts": { "start": "node server.js", "build-map": "node build-map.js", "demo": "node server.js --demo" }
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "build-map": "node build-map.js", "build-tiles": "node build-tiles.js",
+    "demo": "node server.js --demo"
+  },
+  "devDependencies": {
+    "geojson-vt": "4.0.2",
+    "vt-pbf": "3.1.3"
+  }
 }
