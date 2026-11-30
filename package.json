@@ -1,0 +1,10 @@
+{
+  "name": "tiny-barajas",
+  "version": "0.1.0",
+  "description": "Maqueta en vivo de Madrid-Barajas",
+  "author": "ECVGG (https://github.com/ECVGG)",
+  "contributors": ["ECVGG (https://github.com/ECVGG)"],
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js", "demo": "node server.js --demo" }
+}
