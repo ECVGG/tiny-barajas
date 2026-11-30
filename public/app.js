@@ -23,12 +23,11 @@ const map = new maplibregl.Map({
   maxBounds: [[-3.78, 40.34], [-3.35, 40.64]],
   style: {
     version: 8,
-    sources: { pnoa: { type: 'raster', tileSize: 256, maxzoom: 19,
-      tiles: ['https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&format=image/jpeg&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}'],
-      attribution: 'Ortofoto PNOA CC BY 4.0 <a href="https://www.scne.es">scne.es</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
-    layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#b9a882' } },
-             { id: 'pnoa', type: 'raster', source: 'pnoa' }],
+    light: { anchor: 'map', position: [1.4, 210, 35], intensity: 0.35 },
+    sources: {},
+    layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#a9b86a' } }],
   },
+  attributionControl: { customAttribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
@@ -42,28 +41,14 @@ async function load(path) {
 
 async function loadMap() {
   try {
-    const d = await load('/api/map');
-    const lines = [], buildings = [], points = [];
-    for (const e of d.elements) {
-      const t = e.tags || {};
-      if (e.type === 'node') { if (t.ref) points.push(feature('Point', [e.lon, e.lat], { ref: t.ref })); continue; }
-      if (!e.geometry) continue;
-      const c = e.geometry.map((p) => [p.lon, p.lat]);
-      const closed = c.length > 3 && String(c[0]) === String(c.at(-1));
-      if (closed && (t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar')) {
-        const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
-        const h = parseFloat(t.height) || (t['building:levels'] * 3.5) || (terminal ? 22 : t.aeroway === 'hangar' ? 18 : 7);
-        buildings.push(feature('Polygon', [c], { h, color: terminal ? '#e8b84a' : '#d9d2c5' }));
-      } else if (t.aeroway === 'taxiway' || t.aeroway === 'runway') {
-        lines.push(feature('LineString', c, { kind: t.aeroway }));
-      }
-    }
-    map.getSource('lines').setData(fc(lines));
-    map.getSource('buildings').setData(fc(buildings));
-    gates = points;
+    $('mapstatus').textContent = 'Construyendo la maqueta…';
+    const s = Scene.build((await load('/api/map')).elements);
+    for (const id of ['ground', 'lines', 'marks', 'blocks']) map.getSource(id).setData(fc(s[id]));
+    gates = s.gates;
     $('mapstatus').textContent = '';
-  } catch {
-    $('mapstatus').textContent = 'Edificios no disponibles, reintentando…';
+  } catch (e) {
+    console.error(e);
+    $('mapstatus').textContent = 'Mapa no disponible, reintentando…';
     setTimeout(loadMap, 20000);
   }
 }
@@ -82,12 +67,9 @@ function drawGates() {
 map.on('moveend', drawGates);
 
 map.on('load', () => {
-  for (const id of ['lines', 'buildings', 'shadows', 'planes']) map.addSource(id, { type: 'geojson', data: empty });
-  map.addLayer({ id: 'taxi', type: 'line', source: 'lines', filter: ['==', ['get', 'kind'], 'taxiway'], minzoom: 14,
-    paint: { 'line-color': '#ffd21f', 'line-width': 1, 'line-opacity': 0.7 } });
-  map.addLayer({ id: 'buildings', type: 'fill-extrusion', source: 'buildings',
-    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.92 } });
-  map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': '#000', 'fill-opacity': 0.35 } });
+  Scene.addLayers(map);
+  for (const id of ['shadows', 'planes']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0 });
+  map.addLayer({ id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': '#1a2030', 'fill-opacity': 0.3 } });
   map.addLayer({ id: 'planes', type: 'fill-extrusion', source: 'planes',
     paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] } });
   ready = true;
@@ -106,7 +88,8 @@ async function poll() {
       const p = planes.get(a.hex) || { hex: a.hex, hist: [], heading: 0 };
       Object.assign(p, { call: (a.flight || '').trim(), reg: a.r, type: a.t, alt: a.alt_baro, gs: a.gs, seen: now });
       p.heading = a.track ?? a.true_heading ?? p.heading;
-      p.hist.push({ t: now, lat: a.lat, lon: a.lon, z });
+      const t = now - (a.seen_pos || 0) * 1000, prev = p.hist.at(-1);
+      if (!prev || t > prev.t + 200) p.hist.push({ t, lat: a.lat, lon: a.lon, z, h: p.heading, gs: a.gs || 0 });
       if (p.hist.length > 40) p.hist.shift();
       planes.set(a.hex, p);
       collect(p);
@@ -117,18 +100,22 @@ async function poll() {
   } catch {
     $('status').textContent = 'Sin datos de aviones, reintentando…';
   }
-  setTimeout(poll, 5000);
+  setTimeout(poll, 3000);
 }
 
-// Se dibuja con unos segundos de retraso para interpolar entre posiciones reales.
+// Interpola entre posiciones reales; si faltan datos, extrapola 8 s como máximo.
 function position(p) {
   const t = Date.now() - DELAY, h = p.hist;
   const i = h.findIndex((s) => s.t > t);
   if (i === 0) return h[0];
-  if (i < 0) return h.at(-1);
+  if (i < 0) {
+    const s = h.at(-1), d = s.gs * 0.5144 * Math.min(8, (t - s.t) / 1000), r = s.h * Math.PI / 180;
+    return { ...s, lat: s.lat + d * Math.cos(r) / M_LAT, lon: s.lon + d * Math.sin(r) / M_LON };
+  }
   const a = h[i - 1], b = h[i], k = (t - a.t) / (b.t - a.t);
   const mix = (n) => a[n] + (b[n] - a[n]) * k;
-  return { lat: mix('lat'), lon: mix('lon'), z: mix('z') };
+  const turn = ((b.h - a.h + 540) % 360) - 180;
+  return { lat: mix('lat'), lon: mix('lon'), z: mix('z'), h: a.h + turn * k };
 }
 
 // Avión por piezas, en metros: [derecha, delante]. Dibujo propio.
@@ -143,7 +130,7 @@ const BIG = /^(A33|A34|A35|A38|B74|B76|B77|B78)/;
 
 function planeFeatures(p, q, enlarge, solid, shadows) {
   const k = enlarge * (BIG.test(p.type || '') ? 1.6 : 1);
-  const r = p.heading * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  const r = q.h * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
   const livery = AIRLINES[p.call.slice(0, 3)]?.[1] || '#8b95a1';
   const base = q.z + 3 * k;
   for (const [name, shape] of Object.entries(PARTS)) {
@@ -174,7 +161,7 @@ let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   drawClouds(now);
-  if (!ready || now - last < 66) return; // 15 actualizaciones por segundo bastan
+  if (!ready || now - last < 32) return; // unas 30 imágenes por segundo
   last = now;
   if (tv && planes.size) {
     if (!planes.has(selected) || Date.now() - tvSince > 30000) {
@@ -185,9 +172,10 @@ function frame(now) {
       tvSince = Date.now(); showCard();
     }
     const q = position(planes.get(selected));
-    map.jumpTo({ center: [q.lon, q.lat], zoom: 15.5 });
+    const c = map.getCenter();
+    map.jumpTo({ center: [c.lng + (q.lon - c.lng) * 0.08, c.lat + (q.lat - c.lat) * 0.08], zoom: map.getZoom() + (15.5 - map.getZoom()) * 0.05 });
   }
-  const enlarge = Math.max(1, 2 ** (15.5 - map.getZoom()));
+  const enlarge = Math.max(1.15, 2 ** (15.2 - map.getZoom()));
   const solid = [], shadows = [];
   for (const p of planes.values()) {
     const q = position(p);

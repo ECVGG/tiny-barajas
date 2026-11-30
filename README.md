@@ -9,10 +9,10 @@ Requiere Node 18 o superior. Sin dependencias.
     npm start       # datos reales, http://localhost:3000
     npm run demo    # datos ficticios, sin conexión
 
-La primera carga descarga el mapa de OpenStreetMap y lo guarda en `map-cache-v2.json`.
+La primera carga descarga el mapa de OpenStreetMap y lo guarda en `map-cache-v3.json`.
 
 ## Datos y condiciones
-- Ortofoto: PNOA CC BY 4.0 scne.es (IGN / CNIG)
+- Aviones de respaldo: adsb.lol y airplanes.live
 - Visor 3D: MapLibre GL JS (desde unpkg)
 - Mapa: © colaboradores de OpenStreetMap (ODbL)
 - Aviones: [adsb.fi](https://adsb.fi), solo uso personal y no comercial
