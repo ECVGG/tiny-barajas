@@ -4,26 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tiny Barajas</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="c" aria-label="Maqueta en vivo de Madrid-Barajas"></canvas>
+<div id="map" aria-label="Maqueta en vivo de Madrid-Barajas"></div>
+<canvas id="clouds" aria-hidden="true"></canvas>
 <aside id="panel">
   <h1>Tiny Barajas</h1>
   <p>Una maqueta en vivo de Madrid-Barajas (MAD / LEMD).</p>
   <p id="status">Cargando…</p>
   <input id="search" placeholder="Vuelo o matrícula" aria-label="Buscar vuelo o matrícula">
-  <div class="row"><button id="tv">Modo TV</button><button id="rl" aria-label="Girar a la izquierda">⟲</button><button id="rr" aria-label="Girar a la derecha">⟳</button></div>
+  <p id="mapstatus"></p>
+  <div class="row"><button id="home">Vista general</button><button id="t4">T4</button><button id="t123">T1-T3</button><button id="tv">Modo TV</button></div>
   <details><summary>Tiempo (METAR)</summary><p id="metar">—</p></details>
+  <details><summary>Pistas</summary><p>14L/32R 3500 m · 14R/32L 3988 m<br>18L/36R 3500 m · 18R/36L 4179 m</p><p id="config">Configuración: sin datos</p></details>
   <details><summary>Colección (<span id="count">0</span>)</summary><p id="collection"></p></details>
   <details><summary>Atribución</summary>
-    <p>Mapa © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a><br>
+    <p>Ortofoto PNOA CC BY 4.0 <a href="https://www.scne.es">scne.es</a> (IGN / CNIG)<br>Mapa © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a><br>
     Aviones: <a href="https://adsb.fi">adsb.fi</a><br>Rutas: <a href="https://www.adsbdb.com">adsbdb</a><br>
     METAR: <a href="https://aviationweather.gov">aviationweather.gov</a></p>
   </details>
   <p>Creado por <a href="https://github.com/ECVGG">ECVGG</a></p>
 </aside>
 <section id="card" hidden></section>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

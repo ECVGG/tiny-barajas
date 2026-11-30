@@ -9,9 +9,9 @@ const DEMO = process.argv.includes('--demo');
 const PUB = path.join(__dirname, 'public');
 const LAT = 40.4936, LON = -3.5668;
 const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
-const BBOX = '40.440,-3.625,40.545,-3.515';
-const OVERPASS = `[out:json][timeout:60];(way["aeroway"~"^(runway|taxiway|apron|terminal|hangar)$"](${BBOX});way["building"](40.455,-3.605,40.500,-3.555););out geom;`;
-const MAPFILE = path.join(__dirname, 'map-cache.json');
+const BBOX = '40.435,-3.630,40.555,-3.510';
+const OVERPASS = `[out:json][timeout:90];(way["aeroway"~"^(runway|taxiway|apron|terminal|hangar)$"](${BBOX});way["building"](${BBOX});node["aeroway"~"^(gate|parking_position)$"](${BBOX}););out geom;`;
+const MAPFILE = path.join(__dirname, 'map-cache-v2.json');
 const cache = new Map();
 
 // Una sola petición por clave y periodo, aunque haya muchas pestañas.
