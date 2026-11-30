@@ -43,6 +43,17 @@ const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terre
 const scene = { ground: [], lines: [], marks: [], blocks: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {
+  // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
+  if (!done.size) try {
+    const r = await fetch('/scene.json');
+    if (r.ok) {
+      const s = await r.json();
+      for (const key in scene) map.getSource(key).setData(fc(s[key]));
+      gates = s.gates;
+      $('mapstatus').textContent = '';
+      return;
+    }
+  } catch (e) { console.error(e); }
   const failed = [];
   for (const [layer, name] of LAYERS) {
     if (done.has(layer)) continue;

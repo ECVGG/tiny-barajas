@@ -6,6 +6,7 @@ Idea inspirada en [Tiny SFO](https://tinysfo.com) de Eliot Hertenstein; código 
 ## Arrancar
 Requiere Node 18 o superior. Sin dependencias.
 
+    npm run build-map   # una sola vez: prepara la maqueta para carga rápida
     npm start       # datos reales, http://localhost:3000
     npm run demo    # datos ficticios, sin conexión
 
