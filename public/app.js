@@ -19,7 +19,7 @@ const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', prop
 
 const map = new maplibregl.Map({
   container: 'map', center: [-3.567, 40.488], zoom: 12.3, pitch: 52, bearing: -8,
-  minZoom: 11.3, maxZoom: 19, maxPitch: 65, antialias: true,
+  minZoom: 11.3, maxZoom: 19, maxPitch: 65, antialias: devicePixelRatio < 2, pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
   maxBounds: [[-3.78, 40.34], [-3.35, 40.64]],
   style: {
     version: 8,
@@ -39,18 +39,33 @@ async function load(path) {
   return j.data;
 }
 
+const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terreno'], ['sw', 'edificios 1/4'], ['nw', 'edificios 2/4'], ['se', 'edificios 3/4'], ['ne', 'edificios 4/4']];
+const scene = { ground: [], lines: [], marks: [], blocks: [] };
+const done = new Set(), ids = new Set();
 async function loadMap() {
-  try {
-    $('mapstatus').textContent = 'Construyendo la maqueta…';
-    const s = Scene.build((await load('/api/map')).elements);
-    for (const id of ['ground', 'lines', 'marks', 'blocks']) map.getSource(id).setData(fc(s[id]));
-    gates = s.gates;
-    $('mapstatus').textContent = '';
-  } catch (e) {
-    console.error(e);
-    $('mapstatus').textContent = 'Mapa no disponible, reintentando…';
-    setTimeout(loadMap, 20000);
+  const failed = [];
+  for (const [layer, name] of LAYERS) {
+    if (done.has(layer)) continue;
+    $('mapstatus').textContent = `Cargando ${name}…`;
+    try {
+      const d = await load('/api/map/' + layer);
+      // Un mismo elemento puede venir en dos capas: se dibuja una sola vez.
+      const fresh = d.elements.filter((e) => !ids.has(e.type + e.id) && ids.add(e.type + e.id));
+      const s = Scene.build(fresh);
+      for (const key in scene) {
+        for (const item of s[key]) scene[key].push(item);
+        if (key === 'ground') scene.ground.sort((a, b) => a.properties.order - b.properties.order);
+        if (s[key].length) map.getSource(key).setData(fc(scene[key]));
+      }
+      gates.push(...s.gates);
+      done.add(layer);
+    } catch (e) {
+      console.error(layer, e);
+      failed.push(name);
+    }
   }
+  $('mapstatus').textContent = failed.length ? `Falta: ${failed.join(', ')}. Reintentando en 30 s (mira la terminal).` : '';
+  if (failed.length) setTimeout(loadMap, 30000);
 }
 let gates = [];
 const gateMarkers = [];
@@ -126,19 +141,29 @@ const PARTS = {
   engR: [[5,5],[7,5],[7,0],[5,0]], engL: [[-5,5],[-7,5],[-7,0],[-5,0]],
   fin: [[.35,-11],[.35,-19],[-.35,-19],[-.35,-11]],
 };
-const BIG = /^(A33|A34|A35|A38|B74|B76|B77|B78)/;
+// [envergadura, longitud] en metros, aproximadas, por código OACI.
+const SIZES = {
+  A319: [36, 34], A320: [36, 38], A20N: [36, 38], A321: [36, 45], A21N: [36, 45], A332: [60, 59], A333: [60, 64], A339: [64, 64],
+  A343: [60, 64], A346: [63, 75], A359: [65, 67], A35K: [65, 74], A388: [80, 73], B737: [36, 34], B738: [36, 40], B38M: [36, 40],
+  B739: [36, 42], B752: [38, 47], B763: [48, 55], B772: [61, 64], B77W: [65, 74], B788: [60, 57], B789: [60, 63], B78X: [60, 68],
+  E190: [29, 36], E195: [29, 39], E295: [35, 42], CRJ9: [25, 36], CRJX: [26, 39], AT76: [27, 27], BCS3: [35, 39],
+};
 
 function planeFeatures(p, q, enlarge, solid, shadows) {
-  const k = enlarge * (BIG.test(p.type || '') ? 1.6 : 1);
+  const [span, length] = SIZES[p.type] || [34, 38];
+  const kx = span / 34 * enlarge, ky = length / 38 * enlarge;
   const r = q.h * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
   const livery = AIRLINES[p.call.slice(0, 3)]?.[1] || '#8b95a1';
-  const base = q.z + 3 * k;
+  const base = q.z + 2.5 * enlarge;
   for (const [name, shape] of Object.entries(PARTS)) {
-    const ring = shape.map(([x, y]) => [q.lon + (x * c + y * s) * k / M_LON, q.lat + (y * c - x * s) * k / M_LAT]);
+    const ring = shape.map(([u, v]) => {
+      const x = u * kx, y = v * ky;
+      return [q.lon + (x * c + y * s) / M_LON, q.lat + (y * c - x * s) / M_LAT];
+    });
     ring.push(ring[0]);
     const [lo, hi] = name === 'body' ? [0, 4] : name === 'fin' ? [4, 11] : name.startsWith('eng') ? [-1.5, 1] : [1, 2];
     const color = p.hex === selected ? '#ff2d78' : name === 'fin' || name.startsWith('eng') ? livery : '#f7f7f4';
-    solid.push(feature('Polygon', [ring], { color, base: base + lo * k, top: base + hi * k }));
+    solid.push(feature('Polygon', [ring], { color, base: base + lo * ky, top: base + hi * ky }));
     shadows.push(feature('Polygon', [ring]));
   }
 }
@@ -157,10 +182,10 @@ function label(p, q) {
   p.marker.getElement().textContent = p.call || p.reg || p.hex;
 }
 
-let last = 0;
+let last = 0, cloudsAt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  drawClouds(now);
+  if (map.isMoving() || now - cloudsAt > 150) { cloudsAt = now; drawClouds(now); }
   if (!ready || now - last < 32) return; // unas 30 imágenes por segundo
   last = now;
   if (tv && planes.size) {
@@ -175,7 +200,7 @@ function frame(now) {
     const c = map.getCenter();
     map.jumpTo({ center: [c.lng + (q.lon - c.lng) * 0.08, c.lat + (q.lat - c.lat) * 0.08], zoom: map.getZoom() + (15.5 - map.getZoom()) * 0.05 });
   }
-  const enlarge = Math.max(1.15, 2 ** (15.2 - map.getZoom()));
+  const enlarge = Math.max(1, 2 ** (14.5 - map.getZoom()));
   const solid = [], shadows = [];
   for (const p of planes.values()) {
     const q = position(p);

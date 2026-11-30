@@ -3,20 +3,25 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const DEMO = process.argv.includes('--demo');
 const PUB = path.join(__dirname, 'public');
 const LAT = 40.4936, LON = -3.5668;
 const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
-const BBOX = '40.435,-3.630,40.555,-3.510';
-const OVERPASS = `[out:json][timeout:120][maxsize:268435456][bbox:${BBOX}];(
-way["aeroway"];relation["aeroway"];node["aeroway"~"^(gate|parking_position)$"];
-way["building"];relation["building"];way["man_made"="tower"];
-way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|service)(_link)?$"];
-way["railway"="rail"];way["natural"~"^(water|wood)$"];way["landuse"~"^(grass|forest|residential|industrial|commercial)$"];
-way["leisure"="park"];way["amenity"="parking"];);out geom;`;
-const MAPFILE = path.join(__dirname, 'map-cache-v3.json');
+// El mapa se descarga por capas pequeñas: cada una se guarda y se dibuja por separado.
+const AREA = '40.435,-3.630,40.555,-3.510';
+const q = (bbox, body) => `[out:json][timeout:60][bbox:${bbox}];(${body});out geom qt;`;
+const houses = 'way["building"];relation["building"];way["highway"~"^(residential|service)$"];';
+const LAYERS = {
+  airport: q(AREA, 'way["aeroway"];relation["aeroway"];node["aeroway"~"^(gate|parking_position)$"];way["man_made"="tower"];'),
+  land: q(AREA, 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"];way["railway"="rail"];way["natural"~"^(water|wood)$"];way["landuse"~"^(grass|forest|residential|industrial|commercial)$"];way["leisure"="park"];way["amenity"="parking"];'),
+  sw: q('40.435,-3.630,40.495,-3.570', houses), nw: q('40.495,-3.630,40.555,-3.570', houses),
+  se: q('40.435,-3.570,40.495,-3.510', houses), ne: q('40.495,-3.570,40.555,-3.510', houses),
+};
+const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let queue = Promise.resolve(); // Overpass limita las consultas simultáneas: van de una en una.
 const cache = new Map();
 
 // Una sola petición por clave y periodo, aunque haya muchas pestañas.
@@ -58,22 +63,32 @@ const api = {
     .then((d) => ({ ac: d.ac || d.aircraft }))),
   metar: () => cached('metar', 300000, () => get('https://aviationweather.gov/api/data/metar?ids=LEMD&format=json')),
   route: (cs) => cached('r' + cs, 3600000, () => get(`https://api.adsbdb.com/v0/callsign/${cs}`)),
-  map: () => cached('map', 86400000, async () => {
-    if (fs.existsSync(MAPFILE)) return JSON.parse(fs.readFileSync(MAPFILE, 'utf8'));
-    const data = await firstOk(
-      ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
-      (url) => get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(OVERPASS) }),
-      (d) => d?.elements?.length && !d.remark);
-    fs.writeFileSync(MAPFILE, JSON.stringify(data));
-    return data;
+  map: (layer) => cached('map' + layer, 86400000, () => {
+    const file = path.join(__dirname, `map-cache-${layer}.json`);
+    if (fs.existsSync(file)) return Promise.resolve(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const job = queue.then(async () => {
+      console.log(`Descargando capa "${layer}"…`);
+      const data = await firstOk(MIRRORS, (url) => get(url, {
+        method: 'POST', signal: AbortSignal.timeout(75000),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(LAYERS[layer]),
+      }).catch((e) => { console.warn(`  ${new URL(url).host}: ${e.message.slice(0, 60)}`); throw e; }),
+      (d) => Array.isArray(d?.elements) && !d.remark);
+      fs.writeFileSync(file, JSON.stringify(data));
+      console.log(`  capa "${layer}" lista (${data.elements.length} elementos)`);
+      return data;
+    });
+    queue = job.catch(() => {});
+    return job;
   }),
 };
 
 // Datos inventados SOLO para probar sin conexión (--demo).
-function demo(name) {
+function demo(name, arg) {
   if (name === 'metar') return [{ rawOb: 'DEMO (parte ficticio)' }];
   if (name === 'route') return null;
   if (name === 'map') {
+    if (arg !== 'airport') return { elements: [] };
     let id = 0;
     const way = (tags, pts) => ({ type: 'way', id: ++id, tags, geometry: pts.map(([lat, lon]) => ({ lat, lon })) });
     const box = (tags, a, b, c, d) => way(tags, [[a, b], [c, b], [c, d], [a, d], [a, b]]);
@@ -100,7 +115,12 @@ function demo(name) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 http.createServer(async (req, res) => {
   const send = (code, body, type = 'application/json') => {
-    res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    const headers = { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
+    if (body.length > 2000 && /gzip/.test(req.headers['accept-encoding'] || '')) {
+      headers['Content-Encoding'] = 'gzip';
+      body = zlib.gzipSync(body, { level: 4 });
+    }
+    res.writeHead(code, headers);
     res.end(body);
   };
   try {
@@ -109,7 +129,8 @@ http.createServer(async (req, res) => {
     if (root === 'api') {
       if (!Object.hasOwn(api, name)) return send(404, '{}');
       if (name === 'route' && !/^[A-Z0-9]{3,8}$/.test(arg || '')) return send(400, '{}');
-      const data = DEMO ? demo(name) : await api[name](arg);
+      if (name === 'map' && !Object.hasOwn(LAYERS, arg || '')) return send(400, '{}');
+      const data = DEMO ? demo(name, arg) : await api[name](arg);
       return send(200, JSON.stringify({ demo: DEMO, data }));
     }
     const file = path.join(PUB, path.basename(url.pathname) || 'index.html');
