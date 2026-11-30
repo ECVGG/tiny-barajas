@@ -9,7 +9,7 @@ Requiere Node 18 o superior. Sin dependencias.
     npm start       # datos reales, http://localhost:3000
     npm run demo    # datos ficticios, sin conexión
 
-La primera carga descarga el mapa de OpenStreetMap y lo guarda en `map-cache-v3.json`.
+La primera carga descarga el mapa de OpenStreetMap por capas y lo guarda en `map-cache-*.json`.
 
 ## Datos y condiciones
 - Aviones de respaldo: adsb.lol y airplanes.live

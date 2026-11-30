@@ -70,9 +70,11 @@ const Scene = (() => {
 
   function build(elements) {
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
-    const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color }));
+    let small = false; // casas y árboles: solo se dibujan de cerca
+    const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
     function area(poly, t, id) {
+      small = !t.aeroway && !['terminal', 'hangar'].includes(t.building);
       if (t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar') {
         const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
         const hangar = t.aeroway === 'hangar' || t.building === 'hangar';
@@ -119,6 +121,7 @@ const Scene = (() => {
       } else if (['taxiway', 'taxilane'].includes(t.aeroway)) {
         lines.push(f('LineString', c, { kind: 'taxiway', w: parseFloat(t.width) || (t.aeroway === 'taxilane' ? 18 : 28) }));
       } else if (t.aeroway === 'jet_bridge') {
+        small = false;
         for (let i = 1; i < c.length; i++) {
           const dx = (c[i][0] - c[i - 1][0]) * MX, dy = (c[i][1] - c[i - 1][1]) * MY, len = Math.hypot(dx, dy);
           if (len) block(bar(c[i - 1], dx / len, dy / len, 0, len, 0, 3.5).geometry.coordinates, 4, 7, '#dfe5ea');
@@ -132,11 +135,13 @@ const Scene = (() => {
     }
 
     // Árboles sembrados dentro de bosques y parques.
-    let trees = 0;
+    small = true;
+    let trees = 0, tries = 0;
     for (const poly of wooded) {
+      tries = 0;
       const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
-      for (let x = Math.min(...xs); x < Math.max(...xs) && trees < 4000; x += 22 / MX)
-        for (let y = Math.min(...ys); y < Math.max(...ys) && trees < 4000; y += 22 / MY) {
+      for (let x = Math.min(...xs); x < Math.max(...xs) && trees < 2500 && tries < 60000; x += 22 / MX)
+        for (let y = Math.min(...ys); y < Math.max(...ys) && trees < 2500 && tries++ < 60000; y += 22 / MY) {
           const p = move([x, y], hash(x * 9000 + y) * 12, hash(y * 9000 + x) * 12);
           if (!inside(p, poly[0]) || poly.slice(1).some((h) => inside(p, h))) continue;
           const r = 3 + hash(trees) * 3;
@@ -169,7 +174,8 @@ const Scene = (() => {
     add('runway-edge', 'line', 'lines', { 'line-color': '#cbbd9c', 'line-width': metres(24) }, { filter: ['==', ['get', 'kind'], 'runway'] });
     add('runway', 'line', 'lines', { 'line-color': '#4b4d53', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'runway'] });
     add('marks', 'fill', 'marks', { 'fill-color': '#f5f3ea' });
-    add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true });
+    add('houses', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] }, { filter: ['==', ['get', 'small'], true], minzoom: 13.8 });
+    add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true }, { filter: ['==', ['get', 'small'], false] });
   }
   return { build, addLayers };
 })();
