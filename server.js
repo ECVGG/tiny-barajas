@@ -112,7 +112,7 @@ function demo(name, arg) {
   }) };
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.pbf': 'application/x-protobuf' };
 http.createServer(async (req, res) => {
   const send = (code, body, type = 'application/json') => {
     const headers = { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
@@ -133,9 +133,10 @@ http.createServer(async (req, res) => {
       const data = DEMO ? demo(name, arg) : await api[name](arg);
       return send(200, JSON.stringify({ demo: DEMO, data }));
     }
-    const file = path.join(PUB, path.basename(url.pathname) || 'index.html');
+    const file = path.join(PUB, path.normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(PUB + path.sep) || (DEMO && url.pathname.startsWith('/tiles/'))) return send(404, 'No encontrado', 'text/plain');
     if (DEMO && file.endsWith('scene.json')) return send(404, '{}');
-    if (!fs.existsSync(file)) return send(404, 'No encontrado', 'text/plain');
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return send(404, 'No encontrado', 'text/plain');
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
     console.error(e.message);
