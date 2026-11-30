@@ -18,7 +18,7 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type, coordinates } });
 
 const map = new maplibregl.Map({
-  container: 'map', center: [-3.567, 40.488], zoom: 13, pitch: 52, bearing: -8,
+  container: 'map', center: [-3.567, 40.488], zoom: 12.3, pitch: 52, bearing: -8,
   minZoom: 11.3, maxZoom: 19, maxPitch: 65, antialias: true,
   maxBounds: [[-3.78, 40.34], [-3.35, 40.64]],
   style: {
@@ -285,7 +285,7 @@ let stopTv = () => { tv = false; document.body.classList.remove('tv'); };
 map.on('dragstart', stopTv);
 map.on('click', () => { selected = null; showCard(); });
 $('tv').onclick = () => { tv = true; tvSince = 0; document.body.classList.add('tv'); };
-$('home').onclick = () => { stopTv(); map.flyTo({ center: [-3.567, 40.488], zoom: 13, pitch: 52, bearing: -8 }); };
+$('home').onclick = () => { stopTv(); map.flyTo({ center: [-3.567, 40.488], zoom: 12.3, pitch: 52, bearing: -8 }); };
 $('t4').onclick = () => { stopTv(); map.flyTo({ center: [-3.5930, 40.4920], zoom: 16.4, pitch: 60 }); };
 $('t123').onclick = () => { stopTv(); map.flyTo({ center: [-3.5700, 40.4680], zoom: 16.2, pitch: 60 }); };
 addEventListener('keydown', (e) => e.key === 'Escape' && stopTv());
