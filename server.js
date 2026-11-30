@@ -112,7 +112,7 @@ function demo(name, arg) {
   }) };
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 http.createServer(async (req, res) => {
   const send = (code, body, type = 'application/json') => {
     const headers = { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
@@ -134,6 +134,7 @@ http.createServer(async (req, res) => {
       return send(200, JSON.stringify({ demo: DEMO, data }));
     }
     const file = path.join(PUB, path.basename(url.pathname) || 'index.html');
+    if (DEMO && file.endsWith('scene.json')) return send(404, '{}');
     if (!fs.existsSync(file)) return send(404, 'No encontrado', 'text/plain');
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {

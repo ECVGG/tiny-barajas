@@ -179,3 +179,4 @@ const Scene = (() => {
   }
   return { build, addLayers };
 })();
+if (typeof module !== 'undefined') module.exports = Scene;
