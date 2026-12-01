@@ -369,6 +369,8 @@ const Scene = (() => {
     add('stand', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'stand'], minzoom: 14 });
     add('foot', 'line', 'lines', { 'line-color': '#4a4540', 'line-opacity': 0.35, 'line-width': metres(3) }, only('foot'));
     add('marks', 'fill', 'marks', { 'fill-color': ['coalesce', ['get', 'color'], '#f5f3ea'] });
+    // Contorno a tinta en la base de cada edificio, a juego con el trazo de la ilustración del suelo.
+    add('block-outline', 'line', 'blocks', { 'line-color': '#2a2824', 'line-width': 1, 'line-opacity': 0.55 });
     add('houses', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] }, { filter: ['==', ['get', 'small'], true], minzoom: 13.8 });
     add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true }, { filter: ['==', ['get', 'small'], false] });
   }
