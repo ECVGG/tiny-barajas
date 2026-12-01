@@ -62,7 +62,7 @@ const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terre
 const scene = { ground: [], lines: [], marks: [], blocks: [], lights: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {
-  if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; drawGates(); $('mapstatus').textContent = ''; return; }
+  if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; roads = tiled.roads || []; drawGates(); Traffic.set(roads); $('mapstatus').textContent = ''; return; }
   // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
   if (!done.size) try {
     const r = await fetch('/scene.json');
@@ -70,7 +70,7 @@ async function loadMap() {
       const s = await r.json();
       for (const key in scene) map.getSource(key).setData(fc(s[key]));
       setLimit(s.limit);
-      gates = s.gates; signs = s.signs; drawGates(); Bridges.add(map, s.bridges);
+      gates = s.gates; signs = s.signs; roads = s.roads || []; drawGates(); Traffic.set(roads); Bridges.add(map, s.bridges);
       $('mapstatus').textContent = '';
       return;
     }
@@ -90,7 +90,7 @@ async function loadMap() {
         if (s[key].length) map.getSource(key).setData(fc(scene[key]));
       }
       if (layer === 'airport') setLimit(s.limit);
-      gates.push(...s.gates); signs.push(...s.signs);
+      gates.push(...s.gates); signs.push(...s.signs); if (s.roads?.length) { roads.push(...s.roads); Traffic.set(roads); }
       if (layer === 'airport') Bridges.add(map, s.bridges);
       done.add(layer);
     } catch (e) {
@@ -101,7 +101,7 @@ async function loadMap() {
   $('mapstatus').textContent = failed.length ? `Falta: ${failed.join(', ')}. Reintentando en 30 s (mira la terminal).` : '';
   if (failed.length) setTimeout(loadMap, 30000);
 }
-let gates = [], signs = [];
+let gates = [], signs = [], roads = [];
 const gateMarkers = [];
 // Puertas y puestos de estacionamiento: solo de cerca y solo los visibles.
 function drawGates() {
@@ -109,7 +109,7 @@ function drawGates() {
   if (map.getZoom() < 16) return;
   const b = map.getBounds();
   const shown = (list, cls) => list.filter((f) => b.contains(f.geometry.coordinates)).slice(0, 90).map((f) => [f, cls]);
-  for (const [f, className] of [...shown(gates, 'gate'), ...shown(signs, 'sign')]) {
+  for (const [f, className] of [...shown(gates, 'gate'), ...shown(signs.filter((s) => s.properties.kind !== 'road'), 'sign'), ...shown(signs.filter((s) => s.properties.kind === 'road'), 'road-sign')]) {
     const el = Object.assign(document.createElement('span'), { className, textContent: f.properties.ref });
     gateMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(map));
   }
@@ -133,6 +133,7 @@ map.on('load', async () => {
   if (ortho) Scene.usePhoto(map, ortho);
   Clouds.add(map, limit);
   map.addLayer(Planes3D.layer);
+  Traffic.add(map);
   setLimit(tiled?.limit);
   Night.add(map, Scene.source(tiled));
   Bridges.add(map, []);
@@ -248,6 +249,7 @@ function frame() {
     else label(p, q);
   }
   Planes3D.set(list);
+  Traffic.update(performance.now());
   if (performance.now() - bridgesAt > 100) { bridgesAt = performance.now(); Bridges.update(map, parked); }
   if (list.length || drawn) map.triggerRepaint();
   drawn = list.length;

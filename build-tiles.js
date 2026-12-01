@@ -40,6 +40,6 @@ for (const [key, layers] of tiles) {
   fs.writeFileSync(file, vtpbf.fromGeojsonVt(layers, { version: 2 }));
 }
 if (!tiles.size) throw new Error('No se ha generado ninguna tesela');
-fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates, signs: scene.signs, bridges: scene.bridges }));
+fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates, signs: scene.signs, bridges: scene.bridges, roads: scene.roads }));
 fs.rmSync(path.join(PUB, 'scene.json')); // ya no se publica
 console.log(`${tiles.size} teselas en public/tiles`);

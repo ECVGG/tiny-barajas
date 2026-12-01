@@ -26,15 +26,14 @@ Sin los secretos, el flujo genera el mapa y lo deja como artefacto `web`, sin pu
 
 ## Vista
 Cámara fija (sin giro), nubes como límite del mapa y aviones 3D generados por código. Los volúmenes fuera del aeropuerto no se generan.
+Cochecitos de tráfico en las carreteras principales y carteles verdes de autovía con su referencia (M-40, A-2...).
 
 ## Datos y condiciones
-- Ilustración del terreno generada a partir de la ortofoto (`paint.js`)
+- Ilustración del terreno generada a partir de la ortofoto, con pistas/rodaduras/plataformas trazadas desde el plano (`paint.js`)
 - Ortofoto: PNOA (modificada) CC BY 4.0 scne.es (IGN / CNIG), preparada al publicar (`npm run build-imagery`)
-- Aviones de respaldo: adsb.lol y airplanes.live
 - Visor 3D: MapLibre GL JS (desde unpkg)
-- Ortofoto: PNOA CC BY 4.0 scne.es (IGN / CNIG)
 - Mapa: © colaboradores de OpenStreetMap (ODbL)
-- Aviones: [adsb.fi](https://adsb.fi), solo uso personal y no comercial
+- Aviones: [airplanes.live](https://airplanes.live) y [adsb.lol](https://adsb.lol), con [adsb.fi](https://adsb.fi) (uso personal, no comercial) como último recurso
 - Rutas: adsbdb (ruta habitual del indicativo, puede no coincidir con el vuelo de hoy)
 - METAR: aviationweather.gov
 

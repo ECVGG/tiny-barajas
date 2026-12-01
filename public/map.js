@@ -290,7 +290,7 @@ const Scene = (() => {
       } else if (['taxiway', 'taxilane'].includes(t.aeroway)) {
         if (t.aeroway === 'taxiway') {
           taxiways.push({ line: c, w: parseFloat(t.width) || 28 });
-          if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref }));
+          if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'taxi' }));
         }
         lines.push(f('LineString', c, { kind: 'taxiway', w: parseFloat(t.width) || (t.aeroway === 'taxilane' ? 18 : 28) }));
       } else if (t.aeroway === 'parking_position') {
@@ -309,7 +309,7 @@ const Scene = (() => {
       } else if (t.aeroway === 'jet_bridge') {
         if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
-        if (/^(motorway|trunk|primary)/.test(t.highway)) roads.push(c);
+        if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push(c); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
         lines.push(f('LineString', c, { kind: 'road', w }));
       } else if (t.railway) {
@@ -341,7 +341,7 @@ const Scene = (() => {
     lighting(runways, taxiways, roads, aprons, lights, marks, within);
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
-    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit };
+    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads };
   }
 
   // Ancho en metros reales para cualquier zoom.

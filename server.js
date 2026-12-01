@@ -24,6 +24,7 @@ for (let i = 0; i < 3; i++)
   for (let j = 0; j < 3; j++) LAYERS[`b${i}${j}`] = q([LATS[i], LONS[j], LATS[i + 1], LONS[j + 1]].join(), houses);
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let queue = Promise.resolve(); // Overpass limita las consultas simultáneas: van de una en una.
+let lastAircraft = null;
 const cache = new Map();
 
 // Una sola petición por clave y periodo, aunque haya muchas pestañas.
@@ -57,12 +58,18 @@ async function firstOk(urls, load, valid) {
 }
 
 const api = {
+  // airplanes.live y adsb.lol van primero: adsb.fi (uso personal/no comercial) falla o se satura más a menudo.
   aircraft: () => cached('ac', 2500, () => firstOk([
-    `https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`,
-    `https://api.adsb.lol/v2/point/${LAT}/${LON}/25`,
     `https://api.airplanes.live/v2/point/${LAT}/${LON}/25`,
-  ], (u) => get(u, { signal: AbortSignal.timeout(4000) }), (d) => Array.isArray(d?.ac || d?.aircraft))
-    .then((d) => ({ ac: d.ac || d.aircraft }))),
+    `https://api.adsb.lol/v2/point/${LAT}/${LON}/25`,
+    `https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`,
+  ], (u) => get(u, { signal: AbortSignal.timeout(6000) }), (d) => Array.isArray(d?.ac || d?.aircraft))
+    .then((d) => ({ ac: d.ac || d.aircraft }))
+    .then((d) => (lastAircraft = { t: Date.now(), d }, d))
+    .catch((e) => { // si las tres fallan a la vez, se sigue mostrando el último dato bueno (hasta 20 s)
+      if (lastAircraft && Date.now() - lastAircraft.t < 20000) return lastAircraft.d;
+      throw e;
+    })),
   metar: () => cached('metar', 300000, () => get('https://aviationweather.gov/api/data/metar?ids=LEMD&format=json')),
   route: (cs) => cached('r' + cs, 3600000, () => get(`https://api.adsbdb.com/v0/callsign/${cs}`)),
   map: (layer) => cached('map' + layer, 86400000, () => {

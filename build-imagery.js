@@ -1,10 +1,11 @@
 // Tiny Barajas - (c) 2026 ECVGG - MIT
-// Descarga la ortofoto PNOA (CC BY 4.0, scne.es), la repinta como ilustración (paint.js),
-// la guarda como teselas propias y colorea los tejados con los colores reales de la foto.
+// Descarga la ortofoto PNOA (CC BY 4.0, scne.es), la convierte en ilustración (colores planos,
+// contorno a tinta, árboles redondos y pavimento trazado desde el plano del aeropuerto) y la
+// guarda como teselas propias. Los tejados de los edificios los colorea map.js, no esta foto.
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
-const { paint, maskBuilder } = require('./paint');
+const { illustrate } = require('./paint');
 
 const PUB = path.join(__dirname, 'public');
 const OUT = path.join(PUB, 'ortho');
@@ -17,6 +18,11 @@ const [west, south, east, north] = scene.limit;
 
 const fx = (lon, z) => (lon + 180) / 360 * 2 ** z;
 const fy = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
+// Inversas de fx/fy: límites en grados de una tesela (z, x, y).
+const tileLon = (x, z) => x / 2 ** z * 360 - 180;
+const tileLat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
+const tileBounds = (z, x, y) => [tileLon(x, z), tileLat(y + 1, z), tileLon(x + 1, z), tileLat(y, z)];
+
 // Zona visible: el aeródromo más el margen que dejan despejado las nubes.
 const cx = (west + east) / 2, cy = (south + north) / 2;
 const hx = (east - west) / 2 * 1.2 * 1.18, hy = (north - south) / 2 * 1.17 * 1.18;
@@ -45,7 +51,13 @@ async function pool(items, size, work) {
   let next = 0;
   await Promise.all(Array.from({ length: size }, async () => { while (next < items.length) await work(items[next++]); }));
 }
-const finish = (img) => img.webp({ quality: 82 });
+// Convierte la imagen de una tesela en su versión ilustrada, lista para guardar como webp.
+async function paint(image, z, x, y) {
+  const img = sharp(image).removeAlpha();
+  const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
+  const out = illustrate(data, info.width, info.height, tileBounds(z, x, y), scene);
+  return sharp(out, { raw: { width: info.width, height: info.height, channels: 3 } }).webp({ quality: 82 });
+}
 const outFile = (z, x, y) => path.join(OUT, `${z}/${x}/${y}.webp`);
 async function save(z, x, y, image) {
   fs.mkdirSync(path.dirname(outFile(z, x, y)), { recursive: true });
@@ -71,7 +83,6 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   const detail = (x, y) => x + 1 > fx(west, MAXZ) && x < fx(east, MAXZ) && y + 1 > fy(north, MAXZ) && y < fy(south, MAXZ);
   const top = range(MAXZ);
-  const mask = maskBuilder(scene, fx, fy);
   console.log(`Ortofoto: ${top.length} teselas de máximo detalle`);
   await pool(top, 6, async ([x, y]) => {
     // Dentro del aeródromo se usa el doble de resolución.
@@ -82,51 +93,20 @@ async function main() {
       if (parts.every(Boolean)) image = await mosaic(parts);
     }
     image ||= await download(MAXZ, x, y);
-    if (image) await save(MAXZ, x, y, finish(await paint(image, mask(MAXZ, x, y), x * 512, y * 512)));
+    if (image) await save(MAXZ, x, y, await paint(image, MAXZ, x, y));
   });
   if (failed > Math.max(20, asked * 0.02)) throw new Error(`Han fallado ${failed} de ${asked} descargas de la ortofoto`);
-  // Zooms lejanos a partir de los cercanos, sin volver a descargar.
+  // Zooms lejanos a partir de los cercanos, sin volver a descargar ni a clasificar de nuevo:
+  // se reduce la imagen ya ilustrada, con un filtro que no difumina los colores planos.
   for (let z = MAXZ - 1; z >= MINZ; z--)
     await pool(range(z), 6, async ([x, y]) => {
       const parts = children(x, y).map(([a, b]) => (fs.existsSync(outFile(z + 1, a, b)) ? outFile(z + 1, a, b) : null));
       const image = await mosaic(parts);
-      if (image) await save(z, x, y, sharp(image).resize(256, 256).webp({ quality: 82 }));
+      if (image) await save(z, x, y, sharp(image).resize(256, 256, { kernel: 'nearest' }).webp({ quality: 76 }));
     });
-  await colourRoofs();
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, bounds: area }));
   const count = fs.readdirSync(OUT, { recursive: true }).filter((f) => f.endsWith('.webp')).length;
   console.log(`Ortofoto lista: ${count} teselas, ${failed} descargas fallidas`);
-}
-
-// Cada tejado toma el color medio de la foto en su sitio.
-async function colourRoofs() {
-  const cache = new Map();
-  const pixels = async (x, y) => {
-    const key = `${x}/${y}`;
-    if (!cache.has(key)) {
-      if (cache.size > 80) cache.delete(cache.keys().next().value);
-      const file = outFile(MAXZ, x, y);
-      cache.set(key, fs.existsSync(file) ? sharp(file).resize(256, 256).removeAlpha().raw().toBuffer() : Promise.resolve(null));
-    }
-    return cache.get(key);
-  };
-  const roofs = scene.blocks.filter((b) => b.properties.roof).map((b) => {
-    const ring = b.geometry.coordinates[0].slice(1);
-    const lon = ring.reduce((a, p) => a + p[0], 0) / ring.length, lat = ring.reduce((a, p) => a + p[1], 0) / ring.length;
-    return { b, x: fx(lon, MAXZ), y: fy(lat, MAXZ) };
-  }).sort((a, b) => Math.floor(a.x) - Math.floor(b.x) || a.y - b.y);
-  let done = 0;
-  for (const { b, x, y } of roofs) {
-    const data = await pixels(Math.floor(x), Math.floor(y));
-    if (!data) continue;
-    const px = Math.min(254, Math.max(1, Math.floor((x % 1) * 256))), py = Math.min(254, Math.max(1, Math.floor((y % 1) * 256)));
-    const sum = [0, 0, 0];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let c = 0; c < 3; c++) sum[c] += data[((py + j) * 256 + px + i) * 3 + c];
-    b.properties.color = '#' + sum.map((v) => Math.round(v / 9).toString(16).padStart(2, '0')).join('');
-    done++;
-  }
-  fs.writeFileSync(sceneFile, JSON.stringify(scene));
-  console.log(`Tejados coloreados desde la foto: ${done} de ${roofs.length}`);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });
