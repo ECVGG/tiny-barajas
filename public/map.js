@@ -183,7 +183,7 @@ const Scene = (() => {
       return covered > surface(ring) * 0.5;
     };
     let cars = 0;
-    const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [];
+    const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [], elevated = [];
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
@@ -311,9 +311,17 @@ const Scene = (() => {
       } else if (t.highway) {
         if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push(c); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
-        lines.push(f('LineString', c, { kind: 'road', w }));
+        const layer = parseInt(t.layer) || 0;
+        const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
+        const bridge = (t.bridge && t.bridge !== 'no') || layer > 0;
+        lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
+        if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
       } else if (t.railway) {
-        lines.push(f('LineString', c, { kind: 'rail', w: 4 }));
+        const layer = parseInt(t.layer) || 0;
+        const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
+        const bridge = (t.bridge && t.bridge !== 'no') || layer > 0;
+        lines.push(f('LineString', c, { kind: 'rail', w: 4, tunnel }));
+        if (bridge) elevated.push({ line: c, w: 4, layer: Math.max(1, layer) });
       } else if (closed) area([c], t, e.id);
     }
 
@@ -339,6 +347,24 @@ const Scene = (() => {
     const near = (p) => Math.min(Infinity, ...terminals.flatMap((r) => r.map((q) => Math.hypot((q[0] - p[0]) * MX, (q[1] - p[1]) * MY))));
     for (const b of bridges) if (near(b[0]) > near(b.at(-1))) b.reverse();
     lighting(runways, taxiways, roads, aprons, lights, marks, within);
+    // Viaductos: tablero a la altura real de la capa (unos 6 m por nivel, como un paso elevado)
+    // y pilares cada ~35 m. Dentro y fuera del aeropuerto, igual que en la realidad.
+    for (const e of elevated) {
+      const base = e.layer * 6 - 0.4, top = e.layer * 6 + 0.4, half = e.w / 2;
+      for (let i = 1; i < e.line.length; i++) {
+        const a = e.line[i - 1], b = e.line[i];
+        const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+        if (!len) continue;
+        const ux = dx / len, uy = dy / len;
+        const deck = [move(a, -uy * half, ux * half), move(b, -uy * half, ux * half), move(b, uy * half, -ux * half), move(a, uy * half, -ux * half)];
+        deck.push(deck[0]);
+        blocks.push(f('Polygon', [deck], { base, top, color: '#8a8d93', small: false }));
+        for (let d = 20; d < len; d += 35) {
+          const p = move(a, ux * d, uy * d);
+          blocks.push(f('Polygon', [circle(p, Math.max(0.9, half * 0.1), 6)], { base: 0, top: base, color: '#75777c', small: false }));
+        }
+      }
+    }
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
     return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads };
@@ -356,9 +382,11 @@ const Scene = (() => {
     const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
     add('ground', 'fill', 'ground', { 'fill-color': ['match', ['get', 'kind'], 'field', '#8fae58', 'urban', '#d9cbb0', 'grass', '#86b455', 'wood', '#6c9c4b', 'parking', '#8e9096', 'apron', '#d6c3a4', 'water', '#3f7d87', '#8fae58'] });
-    add('road-edge', 'line', 'lines', { 'line-color': '#eee7d6', 'line-width': metres(3) }, only('road'));
-    add('road', 'line', 'lines', { 'line-color': '#5d6068', 'line-width': metres() }, only('road'));
-    add('rail', 'line', 'lines', { 'line-color': '#6b5a4c', 'line-width': metres(), 'line-dasharray': [2, 1] }, { filter: ['==', ['get', 'kind'], 'rail'] });
+    // En túnel se ve más tenue, como si estuviera cubierta (no se excava el terreno encima).
+    const tunnelFade = ['case', ['==', ['get', 'tunnel'], true], 0.35, 1];
+    add('road-edge', 'line', 'lines', { 'line-color': '#eee7d6', 'line-width': metres(3), 'line-opacity': tunnelFade }, only('road'));
+    add('road', 'line', 'lines', { 'line-color': '#5d6068', 'line-width': metres(), 'line-opacity': tunnelFade }, only('road'));
+    add('rail', 'line', 'lines', { 'line-color': '#6b5a4c', 'line-width': metres(), 'line-dasharray': [2, 1], 'line-opacity': tunnelFade }, { filter: ['==', ['get', 'kind'], 'rail'] });
     add('taxi-edge', 'line', 'lines', { 'line-color': '#e8d7b4', 'line-width': metres(10) }, only('taxiway'));
     add('taxi', 'line', 'lines', { 'line-color': '#6f7076', 'line-width': metres() }, only('taxiway'));
     add('taxi-axis', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': 1.2 }, { ...only('taxiway'), minzoom: 13.5 });
