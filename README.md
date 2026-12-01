@@ -1,7 +1,6 @@
 # Tiny Barajas
 
 Maqueta en vivo de Madrid-Barajas (MAD / LEMD). Autor y colaborador: [ECVGG](https://github.com/ECVGG).
-Idea inspirada en [Tiny SFO](https://tinysfo.com) de Eliot Hertenstein; código y dibujos propios.
 
 ## Arrancar
 Requiere Node 18 o superior. Para usarlo en local no hacen falta dependencias.
