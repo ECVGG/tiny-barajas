@@ -5,27 +5,31 @@ const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
 const memory = new Map();
 
 async function get(url, ttl) {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(5000), cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': ttl, '300-599': 0 } } });
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(6000), cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': ttl, '300-599': 0 } } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
 
+let lastAircraft = null;
+// airplanes.live y adsb.lol van primero: adsb.fi (uso personal/no comercial) es el que más falla o se satura.
 async function aircraft() {
   let error;
   for (const url of [
-    `https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`,
-    `https://api.adsb.lol/v2/point/${LAT}/${LON}/25`,
     `https://api.airplanes.live/v2/point/${LAT}/${LON}/25`,
+    `https://api.adsb.lol/v2/point/${LAT}/${LON}/25`,
+    `https://opendata.adsb.fi/api/v3/lat/${LAT}/lon/${LON}/dist/25`,
   ]) {
     try {
       const d = await get(url, 3);
       const ac = d?.ac || d?.aircraft;
-      if (Array.isArray(ac)) return { ac };
+      if (Array.isArray(ac)) { lastAircraft = { t: Date.now(), d: { ac } }; return { ac }; }
       error = new Error('respuesta no válida');
     } catch (e) { error = e; }
   }
+  // Si las tres fallan a la vez, se sigue mostrando el último dato bueno durante 20 s en vez de cortar.
+  if (lastAircraft && Date.now() - lastAircraft.t < 20000) return lastAircraft.d;
   throw error;
 }
 

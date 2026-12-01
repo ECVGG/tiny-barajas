@@ -19,3 +19,4 @@ body.tv #panel{display:none}
 .egg{border:0;background:none;font-size:22px;cursor:pointer;padding:0}
 .sock{width:44px;height:14px}
 .sock i{display:block;width:100%;height:100%;clip-path:polygon(0 0,100% 30%,100% 70%,0 100%);background:repeating-linear-gradient(90deg,#f26a21 0 9px,#fff 9px 18px)}
+.road-sign{font:700 10px system-ui;background:#1f7a3d;color:#fff;border:1px solid #145c2b;padding:1px 4px;border-radius:2px}
