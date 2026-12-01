@@ -235,7 +235,10 @@ const Scene = (() => {
           small = false;
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
-          block(poly, 0, h, colour(t['building:colour']) || (hangar ? '#c5ccd3' : '#e3d9c8'));
+          const wall = colour(t['building:colour']) || (hangar ? '#c5ccd3' : '#e3d9c8');
+          if (h > 8 && !hangar) // franjas de ventanas por planta
+            for (let z = 0; z < h; z += 3.5) { block(poly, z, Math.min(h, z + 1.8), wall); if (z + 1.8 < h) block(poly, z + 1.8, Math.min(h, z + 3.5), '#6f8798'); }
+          else block(poly, 0, h, wall);
           block(poly, h, h + 1, colour(t['roof:colour']) || (hangar ? '#8d99a6' : roofs[Math.floor(hash(id) * roofs.length)]));
           blocks.at(-1).properties.roof = true;
         }
@@ -375,8 +378,9 @@ const Scene = (() => {
       tiles: [location.origin + '/ortho/{z}/{x}/{y}.webp'],
       attribution: 'Ortofoto PNOA (modificada) CC BY 4.0 <a href="https://www.scne.es">scne.es</a>' });
     map.addLayer({ id: 'ortho', type: 'raster', source: 'ortho' }, 'ground');
-    for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-axis', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'stand', 'foot', 'marks'])
+    for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'foot'])
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    // Sobre la ilustración van las pintadas nítidas: ejes amarillos, puestos y marcas de pista.
     // Los coches ya salen en la foto.
     map.setFilter('houses', ['all', ['==', ['get', 'small'], true], ['!', ['has', 'car']]]);
   }
