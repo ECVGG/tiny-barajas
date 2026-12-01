@@ -28,8 +28,10 @@ Sin los secretos, el flujo genera el mapa y lo deja como artefacto `web`, sin pu
 Cámara fija (sin giro), nubes como límite del mapa y aviones 3D generados por código. Los volúmenes fuera del aeropuerto no se generan.
 
 ## Datos y condiciones
+- Ortofoto: PNOA (modificada) CC BY 4.0 scne.es (IGN / CNIG), preparada al publicar (`npm run build-imagery`)
 - Aviones de respaldo: adsb.lol y airplanes.live
 - Visor 3D: MapLibre GL JS (desde unpkg)
+- Ortofoto: PNOA CC BY 4.0 scne.es (IGN / CNIG)
 - Mapa: © colaboradores de OpenStreetMap (ODbL)
 - Aviones: [adsb.fi](https://adsb.fi), solo uso personal y no comercial
 - Rutas: adsbdb (ruta habitual del indicativo, puede no coincidir con el vuelo de hoy)

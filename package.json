@@ -12,11 +12,13 @@
   },
   "scripts": {
     "start": "node server.js",
-    "build-map": "node build-map.js", "build-tiles": "node build-tiles.js",
+    "build-map": "node build-map.js",
+    "build-imagery": "node build-imagery.js", "build-tiles": "node build-tiles.js",
     "demo": "node server.js --demo"
   },
   "devDependencies": {
     "geojson-vt": "4.0.2",
+    "sharp": "0.33.5",
     "vt-pbf": "3.1.3"
   }
 }
