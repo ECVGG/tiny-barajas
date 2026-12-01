@@ -1,9 +1,10 @@
 // Tiny Barajas - (c) 2026 ECVGG - MIT
-// Descarga la ortofoto PNOA (CC BY 4.0, scne.es), la retoca con estilo de videojuego,
+// Descarga la ortofoto PNOA (CC BY 4.0, scne.es), la repinta como ilustración (paint.js),
 // la guarda como teselas propias y colorea los tejados con los colores reales de la foto.
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
+const { paint, maskBuilder } = require('./paint');
 
 const PUB = path.join(__dirname, 'public');
 const OUT = path.join(PUB, 'ortho');
@@ -44,8 +45,7 @@ async function pool(items, size, work) {
   let next = 0;
   await Promise.all(Array.from({ length: size }, async () => { while (next < items.length) await work(items[next++]); }));
 }
-// Aplana el ruido de la foto y aviva los colores, sin mover nada de su sitio.
-const stylise = (img) => img.median(3).modulate({ saturation: 1.28, brightness: 1.06 }).linear(1.08, -8).sharpen({ sigma: 0.8 }).webp({ quality: 74 });
+const finish = (img) => img.webp({ quality: 82 });
 const outFile = (z, x, y) => path.join(OUT, `${z}/${x}/${y}.webp`);
 async function save(z, x, y, image) {
   fs.mkdirSync(path.dirname(outFile(z, x, y)), { recursive: true });
@@ -71,6 +71,7 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   const detail = (x, y) => x + 1 > fx(west, MAXZ) && x < fx(east, MAXZ) && y + 1 > fy(north, MAXZ) && y < fy(south, MAXZ);
   const top = range(MAXZ);
+  const mask = maskBuilder(scene, fx, fy);
   console.log(`Ortofoto: ${top.length} teselas de máximo detalle`);
   await pool(top, 6, async ([x, y]) => {
     // Dentro del aeródromo se usa el doble de resolución.
@@ -81,7 +82,7 @@ async function main() {
       if (parts.every(Boolean)) image = await mosaic(parts);
     }
     image ||= await download(MAXZ, x, y);
-    if (image) await save(MAXZ, x, y, stylise(sharp(image)));
+    if (image) await save(MAXZ, x, y, finish(await paint(image, mask(MAXZ, x, y), x * 512, y * 512)));
   });
   if (failed > Math.max(20, asked * 0.02)) throw new Error(`Han fallado ${failed} de ${asked} descargas de la ortofoto`);
   // Zooms lejanos a partir de los cercanos, sin volver a descargar.
@@ -89,7 +90,7 @@ async function main() {
     await pool(range(z), 6, async ([x, y]) => {
       const parts = children(x, y).map(([a, b]) => (fs.existsSync(outFile(z + 1, a, b)) ? outFile(z + 1, a, b) : null));
       const image = await mosaic(parts);
-      if (image) await save(z, x, y, sharp(image).resize(256, 256).webp({ quality: 76 }));
+      if (image) await save(z, x, y, sharp(image).resize(256, 256).webp({ quality: 82 }));
     });
   await colourRoofs();
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, bounds: area }));

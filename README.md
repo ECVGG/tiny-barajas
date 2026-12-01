@@ -28,6 +28,7 @@ Sin los secretos, el flujo genera el mapa y lo deja como artefacto `web`, sin pu
 Cámara fija (sin giro), nubes como límite del mapa y aviones 3D generados por código. Los volúmenes fuera del aeropuerto no se generan.
 
 ## Datos y condiciones
+- Ilustración del terreno generada a partir de la ortofoto (`paint.js`)
 - Ortofoto: PNOA (modificada) CC BY 4.0 scne.es (IGN / CNIG), preparada al publicar (`npm run build-imagery`)
 - Aviones de respaldo: adsb.lol y airplanes.live
 - Visor 3D: MapLibre GL JS (desde unpkg)

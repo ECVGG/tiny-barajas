@@ -21,7 +21,7 @@ const Night = (() => {
   // Se añade encima del mapa y de las nubes: primero la penumbra, después las luces.
   function add(map, source) {
     map.addSource('dusk', { type: 'geojson', data: { type: 'Polygon', coordinates: [[[-5, 39.5], [-2, 39.5], [-2, 41.5], [-5, 41.5], [-5, 39.5]]] } });
-    map.addLayer({ id: 'dusk', type: 'fill', source: 'dusk', paint: { 'fill-color': '#07102a', 'fill-opacity': 0 } });
+    map.addLayer({ id: 'dusk', type: 'fill', source: 'dusk', paint: { 'fill-color': '#141a33', 'fill-opacity': 0 } });
     const common = source('lights');
     map.addLayer({ id: 'flood', type: 'circle', ...common, filter: ['==', ['get', 'k'], 'flood'],
       paint: { 'circle-color': '#ffd9a0', 'circle-blur': 1, 'circle-opacity': 0, 'circle-pitch-alignment': 'map',
@@ -34,7 +34,7 @@ const Night = (() => {
   function apply(map) {
     const n = factor();
     if (!map.getLayer('dusk')) return n;
-    map.setPaintProperty('dusk', 'fill-opacity', 0.66 * n);
+    map.setPaintProperty('dusk', 'fill-opacity', 0.58 * n);
     // Las luces se encienden al empezar a oscurecer.
     const on = Math.min(1, Math.max(0, (n - 0.2) * 2.5));
     map.setPaintProperty('lamps', 'circle-opacity', on);
