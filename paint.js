@@ -32,15 +32,15 @@ function classify(r, g, b) {
   return lum < 100 ? 3 : lum < 178 ? 4 : 5;
 }
 
-// El valor más repetido en un vecindario de 5x5: elimina el grano y deja manchas limpias.
-function smooth(source, w, h) {
+// El valor más repetido en un vecindario (radio r): elimina el grano y deja manchas limpias.
+function smooth(source, w, h, r = 2) {
   const out = new Uint8Array(source.length), count = new Uint16Array(8);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       count.fill(0);
-      for (let dy = -2; dy <= 2; dy++) {
+      for (let dy = -r; dy <= r; dy++) {
         const yy = Math.min(h - 1, Math.max(0, y + dy));
-        for (let dx = -2; dx <= 2; dx++) count[source[yy * w + Math.min(w - 1, Math.max(0, x + dx))]]++;
+        for (let dx = -r; dx <= r; dx++) count[source[yy * w + Math.min(w - 1, Math.max(0, x + dx))]]++;
       }
       let best = source[y * w + x];
       for (let c = 0; c < 8; c++) if (count[c] > count[best]) best = c;
@@ -98,8 +98,8 @@ function illustrate(raw, w, h, bounds, scene) {
   const n = w * h;
   let classes = new Uint8Array(n);
   for (let i = 0; i < n; i++) classes[i] = classify(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]);
-  classes = smooth(classes, w, h);
-  classes = smooth(classes, w, h); // segunda pasada: funde las manchas pequeñas que deja la primera
+  classes = smooth(classes, w, h, 3);
+  classes = smooth(classes, w, h, 2); // segunda pasada, radio menor: funde lo que deja la primera
 
   const toPixel = (lon, lat) => [(lon - bounds[0]) / (bounds[2] - bounds[0]) * w, (bounds[3] - lat) / (bounds[3] - bounds[1]) * h];
   const out = Buffer.alloc(n * 3);
