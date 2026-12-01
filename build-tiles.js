@@ -14,7 +14,7 @@ const [west, south, east, north] = scene.limit;
 const tx = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const ty = (lat, z) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);
 
-for (const name of ['ground', 'lines', 'marks', 'blocks']) {
+for (const name of ['ground', 'lines', 'marks', 'blocks', 'lights']) {
   const index = geojsonvt({ type: 'FeatureCollection', features: scene[name] },
     { maxZoom: MAXZ, indexMaxZoom: 0, tolerance: 1, buffer: 64, extent: 4096 });
   // Zona cubierta por la maqueta, con margen alrededor del aeropuerto.
@@ -40,6 +40,6 @@ for (const [key, layers] of tiles) {
   fs.writeFileSync(file, vtpbf.fromGeojsonVt(layers, { version: 2 }));
 }
 if (!tiles.size) throw new Error('No se ha generado ninguna tesela');
-fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates }));
+fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates, signs: scene.signs }));
 fs.rmSync(path.join(PUB, 'scene.json')); // ya no se publica
 console.log(`${tiles.size} teselas en public/tiles`);

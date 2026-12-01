@@ -2,7 +2,8 @@
 // Aviones 3D propios, generados por código y dibujados con WebGL.
 // Ejes del modelo en metros: x derecha, y morro, z arriba.
 const Planes3D = (() => {
-  const BODY = 0, TAIL = 1, ENGINE = 2, DARK = 3, WING = 4;
+  const BODY = 0, TAIL = 1, ENGINE = 2, DARK = 3, WING = 4, RED = 5, GREEN = 6, WHITE = 7, STROBE = 8, BELLY = 9;
+  let night = 0;
   const QUAD = /^(A34|A38|B74)/, REAR = /^(CRJ)/, PROP = /^(AT[47]|DH8)/;
 
   function mesh(span, len, type) {
@@ -16,7 +17,7 @@ const Planes3D = (() => {
     const quad = (a, b, c, d, m) => { tri(a, b, c, m); tri(a, c, d, m); };
     // Cuerpo de revolución a partir de secciones [y, radio, altura del eje].
     const tube = (x, sections, m, paint) => {
-      const N = 12;
+      const N = 20;
       const at = ([y, r, z], i) => [x + Math.cos(i / N * 2 * Math.PI) * r, y, z + Math.sin(i / N * 2 * Math.PI) * r];
       for (let s = 1; s < sections.length; s++)
         for (let i = 0; i < N; i++)
@@ -32,7 +33,7 @@ const Planes3D = (() => {
     const R = Math.max(1.4, len * 0.052), Z = R + len * 0.045, half = len / 2;
     tube(0, [[half, 0.05, Z - R * 0.25], [half - R * 0.5, R * 0.55, Z - R * 0.15], [half - R * 1.4, R * 0.88, Z], [half - R * 2.6, R, Z],
       [-half * 0.45, R, Z], [-half * 0.8, R * 0.62, Z + R * 0.25], [-half, R * 0.12, Z + R * 0.55]], BODY,
-      (s, i) => (s === 2 && i >= 1 && i <= 4 ? DARK : s >= 5 && type !== 'prop' && i < 6 ? TAIL : BODY));
+      (s, i) => (s === 2 && i >= 2 && i <= 7 ? DARK : s >= 5 && type !== 'prop' && i < 10 ? TAIL : i >= 12 && i <= 17 ? BELLY : BODY));
     // Línea de ventanillas.
     for (const side of [-1, 1])
       for (let y = half - R * 3.2; y > -half * 0.45; y -= 1.6)
@@ -64,6 +65,15 @@ const Planes3D = (() => {
         engine(x, root - Math.abs(x) * sweep * 1.9 + er * 2.2, wz - er * 0.9, er);
       }
     }
+    // Luces de navegación (roja a la izquierda, verde a la derecha), cola y destellos.
+    const bulb = (x, y, z, m, r = 0.55) => slab([[x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z], [x - r, y + r, z]], r, m);
+    const ty = root - span / 2 * sweep * 1.9 - chord * 0.1, tz = high ? wz : wz + span * 0.035;
+    bulb(-span / 2, ty, tz, RED); bulb(span / 2, ty, tz, GREEN);
+    bulb(0, -half - 0.3, Z + R * 0.55, WHITE, 0.4); bulb(0, 0, Z + R, STROBE, 0.5);
+    bulb(-span / 2, ty - 1.4, tz, STROBE, 0.35); bulb(span / 2, ty - 1.4, tz, STROBE, 0.35);
+    // Puertas.
+    for (const side of [-1, 1]) for (const y of [half - R * 3, -half * 0.5])
+      quad([side * R * 1.015, y, Z - 0.6], [side * R * 1.015, y - 0.9, Z - 0.6], [side * R * 1.015, y - 0.9, Z + 0.9], [side * R * 1.015, y, Z + 0.9], WING);
     // Deriva.
     const h = len * 0.17, base = Z + R * 0.6;
     slab([[0, -half * 0.58, base], [0, -half * 0.9, base + h], [0, -half * 1.02, base + h], [0, -half * 0.95, base]].map(([x, y, z]) => [x - 0.15, y, z]), 0.01, TAIL);
@@ -97,25 +107,31 @@ const Planes3D = (() => {
       program = gl.createProgram();
       gl.attachShader(program, shader(gl.VERTEX_SHADER, `
         attribute vec3 pos; attribute vec3 normal; attribute float mat;
-        uniform mat4 matrix; uniform vec2 turn; uniform vec3 colors[5]; uniform float shadow;
+        uniform mat4 matrix; uniform vec2 turn; uniform vec3 colors[10]; uniform float shadow; uniform float night; uniform float flash;
         varying vec4 color;
         void main() {
           vec3 n = vec3(normal.x * turn.x + normal.y * turn.y, normal.y * turn.x - normal.x * turn.y, normal.z);
           float light = 0.62 + 0.38 * abs(dot(normalize(n), normalize(vec3(-0.45, -0.35, 0.82))));
-          color = shadow > 0.5 ? vec4(0.05, 0.07, 0.12, 0.28) : vec4(colors[int(mat + 0.5)] * light, 1.0);
+          int m = int(mat + 0.5);
+          bool lamp = m >= 5 && m <= 8;
+          vec3 lit = colors[m] * light * (1.0 - 0.55 * night) + vec3(0.02, 0.03, 0.07) * night;
+          if (lamp) lit = m == 8 ? mix(vec3(0.55), vec3(1.0), flash) : colors[m];
+          color = shadow > 0.5 ? vec4(0.05, 0.07, 0.12, 0.28 * (1.0 - night)) : vec4(lit, 1.0);
           gl_Position = matrix * vec4(pos.xy, shadow > 0.5 ? 0.3 : pos.z, 1.0);
         }`));
       gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 color; void main() { gl_FragColor = vec4(color.rgb * color.a, color.a); }'));
       gl.linkProgram(program);
       loc = {};
       for (const n of ['pos', 'normal', 'mat']) loc[n] = gl.getAttribLocation(program, n);
-      for (const n of ['matrix', 'turn', 'colors', 'shadow']) loc[n] = gl.getUniformLocation(program, n);
+      for (const n of ['matrix', 'turn', 'colors', 'shadow', 'night', 'flash']) loc[n] = gl.getUniformLocation(program, n);
     },
     render(gl, matrix) {
       gl.useProgram(program);
       gl.disable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1f(loc.night, night);
+      gl.uniform1f(loc.flash, performance.now() % 1200 < 90 ? 1 : 0);
       for (const shadow of [1, 0]) {
         gl.uniform1f(loc.shadow, shadow);
         gl.depthMask(!shadow);
@@ -141,12 +157,12 @@ const Planes3D = (() => {
           if (shadow) local[14] = 0;
           gl.uniformMatrix4fv(loc.matrix, false, new Float32Array(mul(matrix, local)));
           gl.uniform2f(loc.turn, c, s);
-          gl.uniform3fv(loc.colors, [p.selected ? '#ff7fb0' : p.livery[0], p.livery[1], p.livery[2], '#27313f', p.selected ? '#ff4f93' : '#c9ced6'].flatMap(rgb));
+          gl.uniform3fv(loc.colors, [p.selected ? '#ff7fb0' : p.livery[0], p.livery[1], p.livery[2], '#27313f', p.selected ? '#ff4f93' : '#c9ced6', '#ff2d20', '#22ff6a', '#ffffff', '#ffffff', '#b9c0c9'].flatMap(rgb));
           gl.drawArrays(gl.TRIANGLES, 0, m.count);
         }
       }
       gl.depthMask(true);
     },
   };
-  return { layer, mesh, set: (next) => { list = next; } };
+  return { layer, mesh, set: (next) => { list = next; }, night: (n) => { night = n; } };
 })();

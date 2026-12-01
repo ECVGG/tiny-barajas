@@ -15,3 +15,4 @@ input{width:100%}
 a{color:#a3202a}
 body.tv #panel{display:none}
 @media(max-width:600px){#panel{width:190px;max-height:45vh;font-size:12px}}
+.sign{font:700 10px system-ui;background:#161616;color:#ffd21f;border:1px solid #ffd21f;padding:0 3px}

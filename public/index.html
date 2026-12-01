@@ -11,11 +11,11 @@
 <div id="map" aria-label="Maqueta en vivo de Madrid-Barajas"></div>
 <aside id="panel">
   <h1>Tiny Barajas</h1>
-  <p>Una maqueta en vivo de Madrid-Barajas (MAD / LEMD).</p>
+  <p>Una pequeña maqueta de Madrid-Barajas (MAD / LEMD). Los aviones son en vivo y la luz sigue la hora real. ¡Explora!</p>
   <p id="status">Cargando…</p>
   <input id="search" placeholder="Vuelo o matrícula" aria-label="Buscar vuelo o matrícula">
   <p id="mapstatus"></p>
-  <div class="row"><button id="home">Vista general</button><button id="t4">T4</button><button id="t123">T1-T3</button><button id="tv">Modo TV</button></div>
+  <div class="row"><button id="home">Vista general</button><button id="t4">T4</button><button id="t123">T1-T3</button><button id="tv">Modo TV</button><button id="light">Luz: hora real</button></div>
   <details><summary>Tiempo (METAR)</summary><p id="metar">—</p></details>
   <details><summary>Pistas</summary><p>14L/32R 3500 m · 14R/32L 3988 m<br>18L/36R 3500 m · 18R/36L 4179 m</p><p id="config">Configuración: sin datos</p></details>
   <details><summary>Colección (<span id="count">0</span>)</summary><p id="collection"></p></details>
@@ -31,6 +31,7 @@
 <script src="map.js"></script>
 <script src="planes3d.js"></script>
 <script src="clouds.js"></script>
+<script src="night.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
