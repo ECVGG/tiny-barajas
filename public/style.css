@@ -16,3 +16,6 @@ a{color:#a3202a}
 body.tv #panel{display:none}
 @media(max-width:600px){#panel{width:190px;max-height:45vh;font-size:12px}}
 .sign{font:700 10px system-ui;background:#161616;color:#ffd21f;border:1px solid #ffd21f;padding:0 3px}
+.egg{border:0;background:none;font-size:22px;cursor:pointer;padding:0}
+.sock{width:44px;height:14px}
+.sock i{display:block;width:100%;height:100%;clip-path:polygon(0 0,100% 30%,100% 70%,0 100%);background:repeating-linear-gradient(90deg,#f26a21 0 9px,#fff 9px 18px)}

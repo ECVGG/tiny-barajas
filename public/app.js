@@ -62,7 +62,7 @@ const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terre
 const scene = { ground: [], lines: [], marks: [], blocks: [], lights: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {
-  if (tiled) { gates = tiled.gates; signs = tiled.signs || []; drawGates(); $('mapstatus').textContent = ''; return; }
+  if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; drawGates(); $('mapstatus').textContent = ''; return; }
   // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
   if (!done.size) try {
     const r = await fetch('/scene.json');
@@ -70,7 +70,7 @@ async function loadMap() {
       const s = await r.json();
       for (const key in scene) map.getSource(key).setData(fc(s[key]));
       setLimit(s.limit);
-      gates = s.gates; signs = s.signs; drawGates();
+      gates = s.gates; signs = s.signs; drawGates(); Bridges.add(map, s.bridges);
       $('mapstatus').textContent = '';
       return;
     }
@@ -91,6 +91,7 @@ async function loadMap() {
       }
       if (layer === 'airport') setLimit(s.limit);
       gates.push(...s.gates); signs.push(...s.signs);
+      if (layer === 'airport') Bridges.add(map, s.bridges);
       done.add(layer);
     } catch (e) {
       console.error(layer, e);
@@ -132,6 +133,8 @@ map.on('load', async () => {
   map.addLayer(Planes3D.layer);
   setLimit(tiled?.limit);
   Night.add(map, Scene.source(tiled));
+  Bridges.add(map, []);
+  Eggs.add(map);
   map.moveLayer('planes3d');
   light();
   setInterval(light, 60000);
@@ -211,7 +214,7 @@ function label(p, q) {
   p.marker.getElement().textContent = p.call || p.reg || p.hex;
 }
 
-let drawn = 0;
+let drawn = 0, bridgesAt = 0;
 // Actualiza la luz del mapa y de los aviones.
 function light() { Planes3D.night(Night.apply(map)); map.triggerRepaint(); }
 $('light').onclick = () => { $('light').textContent = Night.cycle(); light(); };
@@ -232,16 +235,18 @@ function frame() {
     map.jumpTo({ center: [c.lng + (q.lon - c.lng) * 0.08, c.lat + (q.lat - c.lat) * 0.08], zoom: map.getZoom() + (15.5 - map.getZoom()) * 0.05 });
   }
   const enlarge = Math.max(1, 2 ** (14.5 - map.getZoom()));
-  const list = [];
+  const list = [], parked = [];
   for (const p of planes.values()) {
     const q = position(p);
     if (!Clouds.inside(limit, q.lon, q.lat) && p.hex !== selected) { p.marker?.remove(); p.marker = null; continue; }
     list.push(model(p, q, enlarge));
+    if (q.z < 5 && (p.gs || 0) < 1) parked.push(list.at(-1));
     // En la vista lejana, los aviones en tierra no llevan etiqueta para no amontonarlas.
     if (q.z < 5 && map.getZoom() < 14 && p.hex !== selected) { p.marker?.remove(); p.marker = null; }
     else label(p, q);
   }
   Planes3D.set(list);
+  if (performance.now() - bridgesAt > 100) { bridgesAt = performance.now(); Bridges.update(map, parked); }
   if (list.length || drawn) map.triggerRepaint();
   drawn = list.length;
 }
@@ -289,6 +294,7 @@ async function metar() {
   try { const m = (await load('/api/metar'))?.[0];
     $('metar').textContent = m?.rawOb || 'Sin datos';
     if (typeof m?.wdir === 'number') {
+      Eggs.wind(map, m.wdir, m.wspd || 0);
       // Norte (preferente) salvo viento en cola superior a unos 10 kt.
       const tail = -(m.wspd || 0) * Math.cos((m.wdir - 360) * Math.PI / 180);
       $('config').textContent = tail > 10 ? 'Estimada sur: llegan 18L/18R, salen 14L/14R' : 'Estimada norte: llegan 32L/32R, salen 36L/36R';
