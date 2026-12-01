@@ -6,7 +6,7 @@ const path = require('path');
 const Scene = require('./public/map.js');
 
 const PORT = 3999;
-const LAYERS = ['airport', 'land', 'sw', 'nw', 'se', 'ne'];
+const LAYERS = ['airport', 'land', 'b00', 'b01', 'b02', 'b10', 'b11', 'b12', 'b20', 'b21', 'b22'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function layer(name) {

@@ -57,7 +57,8 @@ async function load(path) {
   return j.data;
 }
 
-const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terreno'], ['sw', 'edificios 1/4'], ['nw', 'edificios 2/4'], ['se', 'edificios 3/4'], ['ne', 'edificios 4/4']];
+const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terreno'],
+  ...['00', '01', '02', '10', '11', '12', '20', '21', '22'].map((c, i) => ['b' + c, `edificios ${i + 1}/9`])];
 const scene = { ground: [], lines: [], marks: [], blocks: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {

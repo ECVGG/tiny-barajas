@@ -97,23 +97,44 @@ const Scene = (() => {
     return [...ring, ring[0]];
   };
 
+  // Solo colores en formato #rrggbb o nombres comunes; el resto se ignora.
+  const NAMES = { white: '#f2f0ea', grey: '#a9abae', gray: '#a9abae', red: '#b5533f', brown: '#8f6a52', yellow: '#e5c76b', beige: '#e0d3b8', black: '#4a4a4d', blue: '#5d87ad', green: '#6f9466', orange: '#d98b4f' };
+  const colour = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : NAMES[v] || null);
+
   function build(elements) {
     // Límite del aeropuerto: el contorno del aeródromo en OSM.
     let limit = FALLBACK_LIMIT;
-    const field = elements.filter((e) => e.tags?.aeroway === 'aerodrome')
+    const aerodromes = elements.filter((e) => e.tags?.aeroway === 'aerodrome');
+    const lemd = aerodromes.filter((e) => e.tags.icao === 'LEMD');
+    const field = (lemd.length ? lemd : aerodromes)
       .flatMap((e) => e.geometry || (e.members || []).flatMap((x) => x.geometry || []));
     if (field.length > 20) {
       const xs = field.map((p) => p.lon), ys = field.map((p) => p.lat);
       limit = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
-    const within = (p) => p[0] > limit[0] - 0.006 && p[0] < limit[2] + 0.006 && p[1] > limit[1] - 0.005 && p[1] < limit[3] + 0.005;
+    const cx = (limit[0] + limit[2]) / 2, cy = (limit[1] + limit[3]) / 2;
+    const rx = (limit[2] - limit[0]) / 2 * 1.2 * 1.04, ry = (limit[3] - limit[1]) / 2 * 1.17 * 1.04;
+    const within = (p) => Math.abs((p[0] - cx) / rx) ** (2 / 0.55) + Math.abs((p[1] - cy) / ry) ** (2 / 0.55) <= 1;
+    // Contornos que ya vienen detallados por partes: no se dibujan encima.
+    const parts = elements.filter((e) => e.tags?.['building:part'] && e.geometry).map((e) => e.geometry);
+    const surface = (r) => Math.abs(r.reduce((s, p, i) => { const q = r.at(i - 1); return s + q[0] * p[1] - p[0] * q[1]; }, 0)) / 2;
+    const detailed = (ring) => {
+      let covered = 0;
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
+      for (const g of parts) {
+        const m = [g.reduce((a, p) => a + p.lon, 0) / g.length, g.reduce((a, p) => a + p.lat, 0) / g.length];
+        if (m[0] >= w && m[0] <= e && m[1] >= s && m[1] <= n && inside(m, ring)) covered += surface(g.map((p) => [p.lon, p.lat]));
+      }
+      return covered > surface(ring) * 0.5;
+    };
     let cars = 0;
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
     function area(poly, t, id) {
-      small = !t.aeroway && !['terminal', 'hangar'].includes(t.building);
+      small = false; // los edificios se ven también en la vista general
       if (t.aeroway === 'control_tower' || (t.man_made === 'tower' && /control|aircraft/i.test(`${t['tower:type']} ${t.service} ${t.name}`))) {
         const ring = poly[0].slice(1);
         const c = [0, 1].map((k) => ring.reduce((a, p) => a + p[k], 0) / ring.length);
@@ -124,7 +145,19 @@ const Scene = (() => {
         block([circle(c, 11)], h - 3, h - 2, '#f4efe4'); block([circle(c, 1)], h - 2, h + 6, '#c0392b');
         return;
       }
-      if (t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar') {
+      const part = t['building:part'] && t['building:part'] !== 'no';
+      if (part || t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar') {
+        if (part) {
+          const top = parseFloat(t.height) || t['building:levels'] * 3.5 || 8;
+          const base = parseFloat(t.min_height) || t['building:min_level'] * 3.5 || 0;
+          small = false;
+          if (top > base) {
+            block(poly, base, top, colour(t['building:colour']) || '#e3d9c8');
+            block(poly, top, top + 0.6, colour(t['roof:colour']) || '#d6d2c8');
+          }
+          return;
+        }
+        if (parts.length && detailed(poly[0])) return;
         const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
         const hangar = t.aeroway === 'hangar' || t.building === 'hangar';
         const h = parseFloat(t.height) || t['building:levels'] * 3.5 || (terminal ? 20 : hangar ? 18 : 6 + hash(id) * 5);
@@ -146,8 +179,8 @@ const Scene = (() => {
           small = false;
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
-          block(poly, 0, h, hangar ? '#c5ccd3' : '#e3d9c8');
-          block(poly, h, h + 1, hangar ? '#8d99a6' : roofs[Math.floor(hash(id) * roofs.length)]);
+          block(poly, 0, h, colour(t['building:colour']) || (hangar ? '#c5ccd3' : '#e3d9c8'));
+          block(poly, h, h + 1, colour(t['roof:colour']) || (hangar ? '#8d99a6' : roofs[Math.floor(hash(id) * roofs.length)]));
         }
         return;
       }

@@ -11,15 +11,17 @@ const PUB = path.join(__dirname, 'public');
 const LAT = 40.4936, LON = -3.5668;
 const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
 // El mapa se descarga por capas pequeñas: cada una se guarda y se dibuja por separado.
-const AREA = '40.435,-3.630,40.555,-3.510';
+const AREA = '40.420,-3.650,40.575,-3.485';
 const q = (bbox, body) => `[out:json][timeout:60][bbox:${bbox}];(${body});out geom qt;`;
-const houses = 'way["building"];relation["building"];way["highway"~"^(residential|service)$"];';
+const houses = 'way["building"];relation["building"];way["building:part"];relation["building:part"];way["highway"~"^(residential|service|unclassified|living_street)$"];';
 const LAYERS = {
   airport: q(AREA, 'way["aeroway"];relation["aeroway"];node["aeroway"~"^(gate|parking_position)$"];way["man_made"="tower"];'),
   land: q(AREA, 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"];way["railway"="rail"];way["natural"~"^(water|wood)$"];way["landuse"~"^(grass|forest|residential|industrial|commercial)$"];way["leisure"="park"];way["amenity"="parking"];'),
-  sw: q('40.435,-3.630,40.495,-3.570', houses), nw: q('40.495,-3.630,40.555,-3.570', houses),
-  se: q('40.435,-3.570,40.495,-3.510', houses), ne: q('40.495,-3.570,40.555,-3.510', houses),
 };
+// Edificios en una cuadrícula de 3 x 3.
+const LATS = [40.420, 40.472, 40.524, 40.575], LONS = [-3.650, -3.595, -3.540, -3.485];
+for (let i = 0; i < 3; i++)
+  for (let j = 0; j < 3; j++) LAYERS[`b${i}${j}`] = q([LATS[i], LONS[j], LATS[i + 1], LONS[j + 1]].join(), houses);
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let queue = Promise.resolve(); // Overpass limita las consultas simultáneas: van de una en una.
 const cache = new Map();
