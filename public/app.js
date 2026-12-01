@@ -129,6 +129,8 @@ let tiled = null;
 map.on('load', async () => {
   tiled = await tileIndex;
   Scene.addLayers(map, tiled);
+  const ortho = await fetch('/ortho/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (ortho) Scene.usePhoto(map, ortho);
   Clouds.add(map, limit);
   map.addLayer(Planes3D.layer);
   setLimit(tiled?.limit);

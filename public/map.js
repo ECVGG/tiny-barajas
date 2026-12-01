@@ -209,6 +209,7 @@ const Scene = (() => {
           if (top > base) {
             block(poly, base, top, colour(t['building:colour']) || '#e3d9c8');
             block(poly, top, top + 0.6, colour(t['roof:colour']) || '#d6d2c8');
+            blocks.at(-1).properties.roof = true;
           }
           return;
         }
@@ -227,22 +228,16 @@ const Scene = (() => {
               const k = Math.min(6, Math.max(0, Math.floor((p[1] - 40.482) / 0.0034)));
               blocks.push(f('Polygon', [circle(p, 1.3, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
             });
-          small = true;
-          if (t4) // cubierta ondulada con lucernarios ovalados
-            grid(poly, 6, 12, (rect, i, j) => {
-              const wave = Math.sin(i / 6 * 2 * Math.PI), top = h + 3.5 + wave * 2.5;
-              block([rect(0, 0, 6, 12)], h, top, ['#dfe3e4', '#cfd5d8'][Math.floor(i / 3) % 2]);
-              if (i % 6 === 1 && j % 2 === 0) block([circle(rect(3, 6, 3, 6)[0], 2.6, 8)], top, top + 1, '#4a7d99');
-            });
-          else grid(poly, 14, 10, (rect, i, j) => {
-            if (i % 4 === 0) block([rect(3, 1, 11, 9)], h, h + 0.8, '#6d9db8');
-            else if (hash(i * 31 + j) > 0.6) block([rect(2, 2, 7, 6)], h, h + 1.2 + hash(j) * 1.5, '#bcc2c6');
+          grid(poly, 6, 6, (rect, i) => {
+            const rise = t4 ? 2.5 + Math.sin(i / 12 * 2 * Math.PI) * 2.2 : 0.6; // ondulación de la T4
+            blocks.push(f('Polygon', [rect(0, 0, 6, 6)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
           });
           small = false;
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
           block(poly, 0, h, colour(t['building:colour']) || (hangar ? '#c5ccd3' : '#e3d9c8'));
           block(poly, h, h + 1, colour(t['roof:colour']) || (hangar ? '#8d99a6' : roofs[Math.floor(hash(id) * roofs.length)]));
+          blocks.at(-1).properties.roof = true;
         }
         return;
       }
@@ -265,6 +260,7 @@ const Scene = (() => {
         small = true;
         const color = ['#e8e8e8', '#b8bec6', '#3a3f47', '#b03a2e', '#2e5d9f'][Math.floor(hash(cars) * 5)];
         block([rect(0.6, 1.5, 2.4, 6)], 0.3, 1.2, color); block([rect(0.7, 2.7, 2.3, 4.8)], 1.2, 1.9, '#56626e');
+        for (const b of blocks.slice(-2)) b.properties.car = true;
       });
     }
 
@@ -373,8 +369,19 @@ const Scene = (() => {
     add('houses', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] }, { filter: ['==', ['get', 'small'], true], minzoom: 13.8 });
     add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true }, { filter: ['==', ['get', 'small'], false] });
   }
+  // Con la ortofoto de base sobran los dibujos planos: pistas, calles y césped ya están en la foto.
+  function usePhoto(map, ortho) {
+    map.addSource('ortho', { type: 'raster', tileSize: 256, minzoom: ortho.minzoom, maxzoom: ortho.maxzoom, bounds: ortho.bounds,
+      tiles: [location.origin + '/ortho/{z}/{x}/{y}.webp'],
+      attribution: 'Ortofoto PNOA (modificada) CC BY 4.0 <a href="https://www.scne.es">scne.es</a>' });
+    map.addLayer({ id: 'ortho', type: 'raster', source: 'ortho' }, 'ground');
+    for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-axis', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'stand', 'foot', 'marks'])
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    // Los coches ya salen en la foto.
+    map.setFilter('houses', ['all', ['==', ['get', 'small'], true], ['!', ['has', 'car']]]);
+  }
   // Origen de cada capa, tanto en local como con teselas.
   const source = (tiled) => (name) => (tiled ? { source: 'tiles', 'source-layer': name } : { source: name });
-  return { build, addLayers, source };
+  return { build, addLayers, source, usePhoto };
 })();
 if (typeof module !== 'undefined') module.exports = Scene;

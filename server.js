@@ -114,10 +114,10 @@ function demo(name, arg) {
   }) };
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.pbf': 'application/x-protobuf' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.pbf': 'application/x-protobuf', '.webp': 'image/webp' };
 http.createServer(async (req, res) => {
   const send = (code, body, type = 'application/json') => {
-    const headers = { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
+    const headers = { 'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
     if (body.length > 2000 && /gzip/.test(req.headers['accept-encoding'] || '')) {
       headers['Content-Encoding'] = 'gzip';
       body = zlib.gzipSync(body, { level: 4 });
