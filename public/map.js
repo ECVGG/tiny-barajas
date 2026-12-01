@@ -68,20 +68,82 @@ const Scene = (() => {
     }
   }
 
+  const FALLBACK_LIMIT = [-3.615, 40.445, -3.525, 40.545];
+
+  // Rejilla orientada según el lado más largo del polígono; solo celdas que caben dentro.
+  function grid(poly, du, dv, visit) {
+    const ring = poly[0], o = ring[0];
+    const xy = ring.map((p) => [(p[0] - o[0]) * MX, (p[1] - o[1]) * MY]);
+    let best = [1, 0], len = 0;
+    for (let i = 1; i < xy.length; i++) {
+      const dx = xy[i][0] - xy[i - 1][0], dy = xy[i][1] - xy[i - 1][1], l = Math.hypot(dx, dy);
+      if (l > len) { len = l; best = [dx / l, dy / l]; }
+    }
+    const [ux, uy] = best;
+    const us = xy.map(([x, y]) => x * ux + y * uy), vs = xy.map(([x, y]) => y * ux - x * uy);
+    const at = (u, v) => move(o, u * ux - v * uy, u * uy + v * ux);
+    const free = (p) => inside(p, ring) && !poly.slice(1).some((h) => inside(p, h));
+    let i = 0, tries = 0;
+    for (let u = Math.min(...us); u < Math.max(...us); u += du, i++) {
+      let j = 0;
+      for (let v = Math.min(...vs); v < Math.max(...vs) && tries < 40000; v += dv, j++, tries++) {
+        const rect = (a, b, c, d) => [at(u + a, v + b), at(u + c, v + b), at(u + c, v + d), at(u + a, v + d), at(u + a, v + b)];
+        if (rect(0, 0, du, dv).every(free)) visit(rect, i, j, u);
+      }
+    }
+  }
+  const circle = (c, r, n = 12) => {
+    const ring = Array.from({ length: n }, (_, i) => move(c, Math.cos(i / n * 2 * Math.PI) * r, Math.sin(i / n * 2 * Math.PI) * r));
+    return [...ring, ring[0]];
+  };
+
   function build(elements) {
+    // Límite del aeropuerto: el contorno del aeródromo en OSM.
+    let limit = FALLBACK_LIMIT;
+    const field = elements.filter((e) => e.tags?.aeroway === 'aerodrome')
+      .flatMap((e) => e.geometry || (e.members || []).flatMap((x) => x.geometry || []));
+    if (field.length > 20) {
+      const xs = field.map((p) => p.lon), ys = field.map((p) => p.lat);
+      limit = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    const within = (p) => p[0] > limit[0] - 0.006 && p[0] < limit[2] + 0.006 && p[1] > limit[1] - 0.005 && p[1] < limit[3] + 0.005;
+    let cars = 0;
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
     function area(poly, t, id) {
       small = !t.aeroway && !['terminal', 'hangar'].includes(t.building);
+      if (t.aeroway === 'control_tower' || (t.man_made === 'tower' && /control|aircraft/i.test(`${t['tower:type']} ${t.service} ${t.name}`))) {
+        const ring = poly[0].slice(1);
+        const c = [0, 1].map((k) => ring.reduce((a, p) => a + p[k], 0) / ring.length);
+        const h = parseFloat(t.height) || 60;
+        small = false;
+        block([circle(c, 8)], 0, 6, '#c9c4ba'); block([circle(c, 4.5)], 6, h - 12, '#ece8df');
+        block([circle(c, 7)], h - 12, h - 8, '#d8d3c8'); block([circle(c, 10)], h - 8, h - 3, '#3f7fa8');
+        block([circle(c, 11)], h - 3, h - 2, '#f4efe4'); block([circle(c, 1)], h - 2, h + 6, '#c0392b');
+        return;
+      }
       if (t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar') {
         const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
         const hangar = t.aeroway === 'hangar' || t.building === 'hangar';
         const h = parseFloat(t.height) || t['building:levels'] * 3.5 || (terminal ? 20 : hangar ? 18 : 6 + hash(id) * 5);
-        if (terminal) { // zócalo, franja acristalada y cubierta
-          block(poly, 0, h * 0.3, '#b9b4ab'); block(poly, h * 0.3, h * 0.75, '#5d9fc4');
-          block(poly, h * 0.75, h, '#f4efe4'); block(poly, h, h + 1.5, '#f0c14b');
+        if (terminal) { // zócalo, franja acristalada, cubierta y detalles
+          const t4 = /T4/.test(t.name || '') || (poly[0][0][0] < -3.585 && poly[0][0][1] > 40.485);
+          block(poly, 0, 4, '#aaa59b'); block(poly, 4, h - 4, '#4f93bd'); block(poly, h - 4, h - 3, '#f4efe4'); block(poly, h - 3, h, t4 ? '#d9a441' : '#ece6da');
+          lines.push(f('LineString', poly[0], { kind: 'foot', w: 3 }));
+          small = true;
+          if (t4) // cubierta ondulada con lucernarios ovalados
+            grid(poly, 6, 12, (rect, i, j) => {
+              const wave = Math.sin(i / 6 * 2 * Math.PI), top = h + 3.5 + wave * 2.5;
+              block([rect(0, 0, 6, 12)], h, top, ['#dfe3e4', '#cfd5d8'][Math.floor(i / 3) % 2]);
+              if (i % 6 === 1 && j % 2 === 0) block([circle(rect(3, 6, 3, 6)[0], 2.6, 8)], top, top + 1, '#4a7d99');
+            });
+          else grid(poly, 14, 10, (rect, i, j) => {
+            if (i % 4 === 0) block([rect(3, 1, 11, 9)], h, h + 0.8, '#6d9db8');
+            else if (hash(i * 31 + j) > 0.6) block([rect(2, 2, 7, 6)], h, h + 1.2 + hash(j) * 1.5, '#bcc2c6');
+          });
+          small = false;
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
           block(poly, 0, h, hangar ? '#c5ccd3' : '#e3d9c8');
@@ -89,7 +151,7 @@ const Scene = (() => {
         }
         return;
       }
-      if (t.man_made === 'tower' || t.aeroway === 'control_tower') { block(poly, 0, 60, '#e9e4da'); block(poly, 60, 70, '#3f7fa8'); return; }
+      
       const kind = t.aeroway === 'apron' ? 'apron' : t.natural === 'water' ? 'water' : t.amenity === 'parking' ? 'parking'
         : t.natural === 'wood' || t.landuse === 'forest' || t.leisure === 'park' ? 'wood'
         : t.landuse === 'grass' || t.aeroway === 'aerodrome' ? (t.aeroway ? 'field' : 'grass')
@@ -97,6 +159,17 @@ const Scene = (() => {
       if (!kind) return;
       ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'apron', 'water'].indexOf(kind) }));
       if (kind === 'wood') wooded.push(poly);
+      if (kind === 'apron') grid(poly, 25, 25, (rect) => {
+        const r = rect(0, 0, 25, 25);
+        lines.push(f('LineString', [r[3], r[0], r[1]], { kind: 'joint', w: 0.4 }));
+      });
+      if (kind === 'parking') grid(poly, 3, 8, (rect, i, j) => {
+        if (cars >= 5000 || hash(i * 13 + j * 71 + id) < 0.45 || !within(rect(0, 0, 0, 0)[0])) return;
+        cars++;
+        small = true;
+        const color = ['#e8e8e8', '#b8bec6', '#3a3f47', '#b03a2e', '#2e5d9f'][Math.floor(hash(cars) * 5)];
+        block([rect(0.6, 1.5, 2.4, 6)], 0.3, 1.2, color); block([rect(0.7, 2.7, 2.3, 4.8)], 1.2, 1.9, '#56626e');
+      });
     }
 
     for (const e of elements) {
@@ -120,11 +193,27 @@ const Scene = (() => {
         runwayMarks(c, t.ref, marks);
       } else if (['taxiway', 'taxilane'].includes(t.aeroway)) {
         lines.push(f('LineString', c, { kind: 'taxiway', w: parseFloat(t.width) || (t.aeroway === 'taxilane' ? 18 : 28) }));
+      } else if (t.aeroway === 'parking_position') {
+        lines.push(f('LineString', c, { kind: 'stand', w: 0.5 }));
+        const a = c.at(-2), b = c.at(-1);
+        const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+        if (!len) continue;
+        const ux = dx / len, uy = dy / len;
+        marks.push(bar(b, ux, uy, -0.5, 0.5, 0, 8));
+        for (const side of [-14, 14]) { // rombos rojos de seguridad
+          const o = move(b, -uy * side, ux * side);
+          const d = f('Polygon', [circle(o, 2.2, 4)], { color: '#d9553f' });
+          marks.push(d);
+        }
       } else if (t.aeroway === 'jet_bridge') {
         small = false;
         for (let i = 1; i < c.length; i++) {
           const dx = (c[i][0] - c[i - 1][0]) * MX, dy = (c[i][1] - c[i - 1][1]) * MY, len = Math.hypot(dx, dy);
-          if (len) block(bar(c[i - 1], dx / len, dy / len, 0, len, 0, 3.5).geometry.coordinates, 4, 7, '#dfe5ea');
+          if (!len) continue;
+          const part = (from, to, width) => bar(c[i - 1], dx / len, dy / len, from, to, 0, width).geometry.coordinates;
+          block(part(0, len, 3.6), 3.8, 6.8, '#e8ecef'); block(part(0, len, 4), 6.8, 7.1, '#aeb7bf');
+          block(part(len - 3, len, 5), 3.5, 7.4, '#8b95a1'); block(part(len - 2, len - 1, 1.2), 0, 3.8, '#4d535b');
+          block([circle(c[i - 1], 2.8, 10)], 0, 7.3, '#d5dade');
         }
       } else if (t.highway) {
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
@@ -151,7 +240,8 @@ const Scene = (() => {
         }
     }
     ground.sort((a, b) => a.properties.order - b.properties.order);
-    return { ground, lines, marks, blocks, gates };
+    // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
+    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), gates, limit };
   }
 
   // Ancho en metros reales para cualquier zoom.
@@ -161,7 +251,7 @@ const Scene = (() => {
 
   function addLayers(map, tiled) {
     const empty = { type: 'FeatureCollection', features: [] };
-    if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.pbf'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [-3.66, 40.41, -3.48, 40.58] });
+    if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.pbf'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [tiled.limit?.[0] - 0.03 || -3.66, tiled.limit?.[1] - 0.025 || 40.41, tiled.limit?.[2] + 0.03 || -3.48, tiled.limit?.[3] + 0.025 || 40.58] });
     else for (const id of ['ground', 'lines', 'marks', 'blocks']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
     const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
@@ -174,7 +264,10 @@ const Scene = (() => {
     add('taxi-axis', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': 1.2 }, { ...only('taxiway'), minzoom: 13.5 });
     add('runway-edge', 'line', 'lines', { 'line-color': '#cbbd9c', 'line-width': metres(24) }, { filter: ['==', ['get', 'kind'], 'runway'] });
     add('runway', 'line', 'lines', { 'line-color': '#4b4d53', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'runway'] });
-    add('marks', 'fill', 'marks', { 'fill-color': '#f5f3ea' });
+    add('joint', 'line', 'lines', { 'line-color': '#bba888', 'line-width': 0.7 }, { filter: ['==', ['get', 'kind'], 'joint'], minzoom: 15 });
+    add('stand', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'stand'], minzoom: 14 });
+    add('foot', 'line', 'lines', { 'line-color': '#4a4540', 'line-opacity': 0.35, 'line-width': metres(3) }, only('foot'));
+    add('marks', 'fill', 'marks', { 'fill-color': ['coalesce', ['get', 'color'], '#f5f3ea'] });
     add('houses', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] }, { filter: ['==', ['get', 'small'], true], minzoom: 13.8 });
     add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true }, { filter: ['==', ['get', 'small'], false] });
   }
