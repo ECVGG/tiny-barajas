@@ -138,14 +138,20 @@ function illustrate(raw, w, h, bounds, scene) {
       if (!ring.some(([lon, lat]) => touches(lon, lat, bounds, 0.01))) continue;
       fillPolygon(out, w, h, ring.map(([lon, lat]) => toPixel(lon, lat)), g.properties.kind === 'apron' ? APRON : PARKING);
     }
+    // Las carreteras también se trazan desde el plano (ancho real de la vía, no lo que
+    // clasifique la foto): si no, la foto arrastra ruido, charcas y sombras cercanas y la
+    // carretera sale con parches, como si tuviera varias capas mal encajadas.
+    const ROAD = { runway: RUNWAY, taxiway: TAXIWAY, road: PALETTE[3] };
     for (const l of scene.lines || []) {
-      if (l.properties.kind !== 'runway' && l.properties.kind !== 'taxiway') continue;
+      const fill = ROAD[l.properties.kind];
+      if (!fill) continue;
       const line = l.geometry.coordinates;
       if (!line.some(([lon, lat]) => touches(lon, lat, bounds, 0.01))) continue;
       const widthPx = (l.properties.w / metresPerDegLon) * pxPerDegLon;
       const pts = line.map(([lon, lat]) => toPixel(lon, lat));
       strokeLine(out, w, h, pts, widthPx * 1.6, EDGE);
-      strokeLine(out, w, h, pts, widthPx, l.properties.kind === 'runway' ? RUNWAY : TAXIWAY);
+      strokeLine(out, w, h, pts, widthPx, fill);
+      if (l.properties.kind === 'road') strokeLine(out, w, h, pts, Math.max(1, widthPx * 0.04), EDGE); // eje central
     }
   }
 

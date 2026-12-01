@@ -3,6 +3,13 @@
 const Traffic = (() => {
   const LAT = 40.4722, MX = 111320 * Math.cos(LAT * Math.PI / 180), MY = 110574;
   const COLOURS = ['#c43b2e', '#2f6fb0', '#e8e8e8', '#45494f', '#d0ab2e', '#5a7a4a'];
+  const CAR_LEN = 4.4; // metros; el icono mide 26 px de alto (13 px a pixelRatio 2) para ese largo
+  // Tamaño en escala real de verdad: los píxeles por metro se doblan en cada nivel de zoom
+  // (como el ancho de las carreteras en metres(), en map.js), así el coche no cambia de tamaño
+  // relativo al mapa, ni al acercar ni al alejar.
+  const pxPerMetre = (z) => 2 ** z / (156543.03392 * Math.cos(LAT * Math.PI / 180));
+  const ICON_SIZE = ['interpolate', ['exponential', 2], ['zoom'],
+    10, CAR_LEN * pxPerMetre(10) / 13, 20, CAR_LEN * pxPerMetre(20) / 13];
   let cars = [], ready = false;
 
   // Icono minúsculo visto desde arriba: carrocería + parabrisas, generado una vez por color.
@@ -53,8 +60,8 @@ const Traffic = (() => {
     for (const c of COLOURS) if (!map.hasImage('car-' + c)) map.addImage('car-' + c, icon(c), { pixelRatio: 2 });
     map.addSource('cars', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({
-      id: 'cars', type: 'symbol', source: 'cars', minzoom: 14.2,
-      layout: { 'icon-image': ['concat', 'car-', ['get', 'colour']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.2, 0.55, 19, 1.5],
+      id: 'cars', type: 'symbol', source: 'cars', minzoom: 15.5, // a escala real son muy pequeños para verse de más lejos
+      layout: { 'icon-image': ['concat', 'car-', ['get', 'colour']], 'icon-size': ICON_SIZE,
         'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true },
     });
     ready = true;

@@ -197,10 +197,11 @@ const SIZES = {
   E190: [29, 36], E195: [29, 39], E295: [35, 42], CRJ9: [25, 36], CRJX: [26, 39], AT76: [27, 27], BCS3: [35, 39],
 };
 
-function model(p, q, enlarge) {
+// Escala siempre 1: tamaño real, sin agrandar al alejar ni encoger al acercar.
+function model(p, q) {
   const [span, length] = SIZES[p.type] || [36, 38];
   const [, tail, body, engines] = AIRLINES[p.call.slice(0, 3)] || [null, '#8b95a1', '#f7f7f4', '#aab2bc'];
-  return { type: p.type || '', span, length, lon: q.lon, lat: q.lat, alt: q.z, heading: q.h, scale: enlarge, livery: [body, tail, engines], selected: p.hex === selected };
+  return { type: p.type || '', span, length, lon: q.lon, lat: q.lat, alt: q.z, heading: q.h, scale: 1, livery: [body, tail, engines], selected: p.hex === selected };
 }
 
 function label(p, q) {
@@ -237,12 +238,11 @@ function frame() {
     const c = map.getCenter();
     map.jumpTo({ center: [c.lng + (q.lon - c.lng) * 0.08, c.lat + (q.lat - c.lat) * 0.08], zoom: map.getZoom() + (15.5 - map.getZoom()) * 0.05 });
   }
-  const enlarge = Math.max(1, 2 ** (14.5 - map.getZoom()));
   const list = [], parked = [];
   for (const p of planes.values()) {
     const q = position(p);
     if (!Clouds.inside(limit, q.lon, q.lat) && p.hex !== selected) { p.marker?.remove(); p.marker = null; continue; }
-    list.push(model(p, q, enlarge));
+    list.push(model(p, q));
     if (q.z < 5 && (p.gs || 0) < 1) parked.push(list.at(-1));
     // En la vista lejana, los aviones en tierra no llevan etiqueta para no amontonarlas.
     if (q.z < 5 && map.getZoom() < 14 && p.hex !== selected) { p.marker?.remove(); p.marker = null; }
