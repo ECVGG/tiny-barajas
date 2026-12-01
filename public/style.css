@@ -1,7 +1,6 @@
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;font:14px system-ui,sans-serif;color:#2b2118}
-#map,#clouds{position:fixed;inset:0}
-#clouds{pointer-events:none;z-index:1}
+#map{position:fixed;inset:0}
 .maplibregl-marker{z-index:2}
 .maplibregl-control-container{position:relative;z-index:3}
 .tag{border:0;background:none;padding:2px;font:600 12px system-ui;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;cursor:pointer}

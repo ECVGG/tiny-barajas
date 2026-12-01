@@ -25,6 +25,9 @@ La primera carga descarga el mapa de OpenStreetMap por capas y lo guarda en `map
 
 Sin los secretos, el flujo genera el mapa y lo deja como artefacto `web`, sin publicar.
 
+## Vista
+Cámara fija (sin giro), nubes como límite del mapa y aviones 3D generados por código. Los volúmenes fuera del aeropuerto no se generan.
+
 ## Datos y condiciones
 - Aviones de respaldo: adsb.lol y airplanes.live
 - Visor 3D: MapLibre GL JS (desde unpkg)

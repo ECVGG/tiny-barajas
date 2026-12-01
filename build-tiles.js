@@ -10,6 +10,7 @@ const PUB = path.join(__dirname, 'public');
 const MINZ = 11, MAXZ = 16;
 const scene = JSON.parse(fs.readFileSync(path.join(PUB, 'scene.json'), 'utf8'));
 const tiles = new Map();
+const [west, south, east, north] = scene.limit;
 const tx = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const ty = (lat, z) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);
 
@@ -18,8 +19,8 @@ for (const name of ['ground', 'lines', 'marks', 'blocks']) {
     { maxZoom: MAXZ, indexMaxZoom: 0, tolerance: 1, buffer: 64, extent: 4096 });
   // Zona cubierta por la maqueta, con margen alrededor del aeropuerto.
   for (let z = MINZ; z <= MAXZ; z++)
-    for (let x = tx(-3.66, z); x <= tx(-3.48, z); x++)
-      for (let y = ty(40.58, z); y <= ty(40.41, z); y++) {
+    for (let x = tx(west - 0.03, z); x <= tx(east + 0.03, z); x++)
+      for (let y = ty(north + 0.025, z); y <= ty(south - 0.025, z); y++) {
         const tile = index.getTile(z, x, y);
         if (!tile) continue;
         // Casas y árboles solo existen de cerca: las teselas lejanas pesan menos.
@@ -39,6 +40,6 @@ for (const [key, layers] of tiles) {
   fs.writeFileSync(file, vtpbf.fromGeojsonVt(layers, { version: 2 }));
 }
 if (!tiles.size) throw new Error('No se ha generado ninguna tesela');
-fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, gates: scene.gates }));
+fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates }));
 fs.rmSync(path.join(PUB, 'scene.json')); // ya no se publica
 console.log(`${tiles.size} teselas en public/tiles`);
