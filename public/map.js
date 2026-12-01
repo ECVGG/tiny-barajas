@@ -377,8 +377,6 @@ const Scene = (() => {
     map.addLayer({ id: 'ortho', type: 'raster', source: 'ortho' }, 'ground');
     for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-axis', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'stand', 'foot', 'marks'])
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
-    // Los coches ya salen en la foto.
-    map.setFilter('houses', ['all', ['==', ['get', 'small'], true], ['!', ['has', 'car']]]);
   }
   // Origen de cada capa, tanto en local como con teselas.
   const source = (tiled) => (name) => (tiled ? { source: 'tiles', 'source-layer': name } : { source: name });
