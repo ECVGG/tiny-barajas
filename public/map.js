@@ -101,6 +101,60 @@ const Scene = (() => {
   const NAMES = { white: '#f2f0ea', grey: '#a9abae', gray: '#a9abae', red: '#b5533f', brown: '#8f6a52', yellow: '#e5c76b', beige: '#e0d3b8', black: '#4a4a4d', blue: '#5d87ad', green: '#6f9466', orange: '#d98b4f' };
   const colour = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : NAMES[v] || null);
 
+  // Puntos repartidos cada "step" metros a lo largo de una línea, con su dirección.
+  function walk(line, step, visit) {
+    let carry = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], dx = (line[i][0] - a[0]) * MX, dy = (line[i][1] - a[1]) * MY, len = Math.hypot(dx, dy);
+      if (!len) continue;
+      for (; carry < len; carry += step) visit(move(a, dx / len * carry, dy / len * carry), dx / len, dy / len);
+      carry -= len;
+    }
+  }
+
+  // Balizamiento y marcas de espera, deducidos de la geometría de pistas y rodaduras.
+  function lighting(runways, taxiways, roads, aprons, lights, marks, within) {
+    const lamp = (p, c, k = 'lamp', small = false) => { if (within(p)) lights.push(f('Point', p, { c, k, small })); };
+    for (const r of runways) {
+      const a = r.line[0], b = r.line.at(-1), dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+      if (len < 800) continue;
+      const ux = dx / len, uy = dy / len, at = (d, s) => move(a, ux * d - uy * s, uy * d + ux * s), half = r.w / 2;
+      for (let d = 0; d <= len; d += 60) for (const s of [-half, half]) lamp(at(d, s), d > len - 600 ? '#ffc04d' : '#fff6dc');
+      for (let d = 30; d < len; d += 30) lamp(at(d, 0), '#f4f8ff', 'lamp', true);
+      for (let s = -half; s <= half; s += 5) { lamp(at(0, s), '#35ff7a'); lamp(at(len, s), '#ff3b30'); }
+      for (let d = 30; d <= 600; d += 30) { // aproximación
+        lamp(at(-d, 0), '#ffffff');
+        if (d % 150 === 0) for (const s of [-12, -6, 6, 12]) lamp(at(-d, s), '#ffffff', 'lamp', true);
+      }
+      [0, 1, 2, 3].forEach((i) => lamp(at(320, half + 12 + i * 9), i < 2 ? '#ffffff' : '#ff3b30')); // PAPI
+    }
+    const toRunway = (p) => Math.min(Infinity, ...runways.map((r) => {
+      const a = r.line[0], b = r.line.at(-1), ax = (b[0] - a[0]) * MX, ay = (b[1] - a[1]) * MY;
+      const px = (p[0] - a[0]) * MX, py = (p[1] - a[1]) * MY, l2 = ax * ax + ay * ay;
+      const t = (px * ax + py * ay) / l2;
+      return t < 0 || t > 1 ? Infinity : Math.abs(px * ay - py * ax) / Math.sqrt(l2);
+    }));
+    for (const t of taxiways) {
+      const half = t.w / 2;
+      walk(t.line, 30, (p) => lamp(p, '#3dff8b', 'lamp', true));
+      walk(t.line, 45, (p, ux, uy) => { for (const s of [-half, half]) lamp(move(p, -uy * s, ux * s), '#3f7bff', 'lamp', true); });
+      // Punto de espera: donde la rodadura cruza los 90 m del eje de una pista.
+      let before = null;
+      walk(t.line, 4, (p, ux, uy) => {
+        const d = toRunway(p);
+        if (before !== null && (before - 90) * (d - 90) < 0) {
+          for (const [offset, dashed] of [[0, false], [1.2, false], [2.6, true], [3.8, true]])
+            for (let s = -half; s < half; s += dashed ? 2.4 : t.w)
+              marks.push(Object.assign(bar(move(p, ux * offset, uy * offset), ux, uy, 0, 0.5, s + (dashed ? 0.7 : half), dashed ? 1.4 : t.w), { properties: { color: '#f2c230' } }));
+          for (let s = -half; s <= half; s += 4) lamp(move(p, -uy * s, ux * s), '#ffb02e', 'lamp', true);
+        }
+        before = d;
+      });
+    }
+    for (const line of roads) walk(line, 55, (p) => lamp(p, '#ffb65c', 'lamp', true));
+    for (const ring of aprons) walk(ring, 110, (p) => { lamp(p, '#fff0c8'); lamp(p, '#ffd9a0', 'flood'); });
+  }
+
   function build(elements) {
     // Límite del aeropuerto: el contorno del aeródromo en OSM.
     let limit = FALLBACK_LIMIT;
@@ -129,6 +183,7 @@ const Scene = (() => {
       return covered > surface(ring) * 0.5;
     };
     let cars = 0;
+    const runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [];
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
@@ -192,6 +247,7 @@ const Scene = (() => {
       if (!kind) return;
       ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'apron', 'water'].indexOf(kind) }));
       if (kind === 'wood') wooded.push(poly);
+      if (kind === 'apron') aprons.push(poly[0]);
       if (kind === 'apron') grid(poly, 25, 25, (rect) => {
         const r = rect(0, 0, 25, 25);
         lines.push(f('LineString', [r[3], r[0], r[1]], { kind: 'joint', w: 0.4 }));
@@ -224,10 +280,16 @@ const Scene = (() => {
       if (t.aeroway === 'runway') {
         lines.push(f('LineString', c, { kind: 'runway', w: parseFloat(t.width) || 60 }));
         runwayMarks(c, t.ref, marks);
+        runways.push({ line: c, w: parseFloat(t.width) || 60 });
       } else if (['taxiway', 'taxilane'].includes(t.aeroway)) {
+        if (t.aeroway === 'taxiway') {
+          taxiways.push({ line: c, w: parseFloat(t.width) || 28 });
+          if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref }));
+        }
         lines.push(f('LineString', c, { kind: 'taxiway', w: parseFloat(t.width) || (t.aeroway === 'taxilane' ? 18 : 28) }));
       } else if (t.aeroway === 'parking_position') {
         lines.push(f('LineString', c, { kind: 'stand', w: 0.5 }));
+        if (t.ref) gates.push(f('Point', c.at(-1), { ref: t.ref }));
         const a = c.at(-2), b = c.at(-1);
         const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
         if (!len) continue;
@@ -249,6 +311,7 @@ const Scene = (() => {
           block([circle(c[i - 1], 2.8, 10)], 0, 7.3, '#d5dade');
         }
       } else if (t.highway) {
+        if (/^(motorway|trunk|primary)/.test(t.highway)) roads.push(c);
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
         lines.push(f('LineString', c, { kind: 'road', w }));
       } else if (t.railway) {
@@ -272,9 +335,12 @@ const Scene = (() => {
           block([crown], 0, r * 2, hash(trees++) > 0.5 ? '#4f8f46' : '#639f4d');
         }
     }
+    for (const b of blocks) if (b.properties.color === '#4f93bd') // ventanas de las terminales
+      walk(b.geometry.coordinates[0], 14, (p) => { if (within(p)) lights.push(f('Point', p, { c: '#ffe3a1', k: 'lamp', small: true })); });
+    lighting(runways, taxiways, roads, aprons, lights, marks, within);
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
-    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), gates, limit };
+    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, limit };
   }
 
   // Ancho en metros reales para cualquier zoom.
@@ -285,7 +351,7 @@ const Scene = (() => {
   function addLayers(map, tiled) {
     const empty = { type: 'FeatureCollection', features: [] };
     if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.pbf'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [tiled.limit?.[0] - 0.03 || -3.66, tiled.limit?.[1] - 0.025 || 40.41, tiled.limit?.[2] + 0.03 || -3.48, tiled.limit?.[3] + 0.025 || 40.58] });
-    else for (const id of ['ground', 'lines', 'marks', 'blocks']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
+    else for (const id of ['ground', 'lines', 'marks', 'blocks', 'lights']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
     const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
     add('ground', 'fill', 'ground', { 'fill-color': ['match', ['get', 'kind'], 'field', '#8fae58', 'urban', '#d9cbb0', 'grass', '#86b455', 'wood', '#6c9c4b', 'parking', '#8e9096', 'apron', '#d6c3a4', 'water', '#3f7d87', '#8fae58'] });
@@ -295,6 +361,7 @@ const Scene = (() => {
     add('taxi-edge', 'line', 'lines', { 'line-color': '#e8d7b4', 'line-width': metres(10) }, only('taxiway'));
     add('taxi', 'line', 'lines', { 'line-color': '#6f7076', 'line-width': metres() }, only('taxiway'));
     add('taxi-axis', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': 1.2 }, { ...only('taxiway'), minzoom: 13.5 });
+    add('taxi-sides', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': 1, 'line-gap-width': metres(-4) }, { ...only('taxiway'), minzoom: 15 });
     add('runway-edge', 'line', 'lines', { 'line-color': '#cbbd9c', 'line-width': metres(24) }, { filter: ['==', ['get', 'kind'], 'runway'] });
     add('runway', 'line', 'lines', { 'line-color': '#4b4d53', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'runway'] });
     add('joint', 'line', 'lines', { 'line-color': '#bba888', 'line-width': 0.7 }, { filter: ['==', ['get', 'kind'], 'joint'], minzoom: 15 });
@@ -304,6 +371,8 @@ const Scene = (() => {
     add('houses', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'] }, { filter: ['==', ['get', 'small'], true], minzoom: 13.8 });
     add('blocks', 'fill-extrusion', 'blocks', { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-vertical-gradient': true }, { filter: ['==', ['get', 'small'], false] });
   }
-  return { build, addLayers };
+  // Origen de cada capa, tanto en local como con teselas.
+  const source = (tiled) => (name) => (tiled ? { source: 'tiles', 'source-layer': name } : { source: name });
+  return { build, addLayers, source };
 })();
 if (typeof module !== 'undefined') module.exports = Scene;
