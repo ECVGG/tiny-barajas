@@ -183,7 +183,7 @@ const Scene = (() => {
       return covered > surface(ring) * 0.5;
     };
     let cars = 0;
-    const runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [];
+    const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [];
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
@@ -220,6 +220,13 @@ const Scene = (() => {
           const t4 = /T4/.test(t.name || '') || (poly[0][0][0] < -3.585 && poly[0][0][1] > 40.485);
           block(poly, 0, 4, '#aaa59b'); block(poly, 4, h - 4, '#4f93bd'); block(poly, h - 4, h - 3, '#f4efe4'); block(poly, h - 3, h, t4 ? '#d9a441' : '#ece6da');
           lines.push(f('LineString', poly[0], { kind: 'foot', w: 3 }));
+          terminals.push(poly[0]);
+          if (t4) // pilares de colores, graduados de sur a norte como en la T4
+            walk(poly[0], 18, (p) => {
+              const hue = ['#c8352e', '#e0662b', '#eea32b', '#e8cf3a', '#8fbf4d', '#3f9f8f', '#3a78b8'];
+              const k = Math.min(6, Math.max(0, Math.floor((p[1] - 40.482) / 0.0034)));
+              blocks.push(f('Polygon', [circle(p, 1.3, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
+            });
           small = true;
           if (t4) // cubierta ondulada con lucernarios ovalados
             grid(poly, 6, 12, (rect, i, j) => {
@@ -301,15 +308,7 @@ const Scene = (() => {
           marks.push(d);
         }
       } else if (t.aeroway === 'jet_bridge') {
-        small = false;
-        for (let i = 1; i < c.length; i++) {
-          const dx = (c[i][0] - c[i - 1][0]) * MX, dy = (c[i][1] - c[i - 1][1]) * MY, len = Math.hypot(dx, dy);
-          if (!len) continue;
-          const part = (from, to, width) => bar(c[i - 1], dx / len, dy / len, from, to, 0, width).geometry.coordinates;
-          block(part(0, len, 3.6), 3.8, 6.8, '#e8ecef'); block(part(0, len, 4), 6.8, 7.1, '#aeb7bf');
-          block(part(len - 3, len, 5), 3.5, 7.4, '#8b95a1'); block(part(len - 2, len - 1, 1.2), 0, 3.8, '#4d535b');
-          block([circle(c[i - 1], 2.8, 10)], 0, 7.3, '#d5dade');
-        }
+        if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
         if (/^(motorway|trunk|primary)/.test(t.highway)) roads.push(c);
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
@@ -337,10 +336,13 @@ const Scene = (() => {
     }
     for (const b of blocks) if (b.properties.color === '#4f93bd') // ventanas de las terminales
       walk(b.geometry.coordinates[0], 14, (p) => { if (within(p)) lights.push(f('Point', p, { c: '#ffe3a1', k: 'lamp', small: true })); });
+    // El extremo fijo de cada pasarela es el más cercano a una terminal.
+    const near = (p) => Math.min(Infinity, ...terminals.flatMap((r) => r.map((q) => Math.hypot((q[0] - p[0]) * MX, (q[1] - p[1]) * MY))));
+    for (const b of bridges) if (near(b[0]) > near(b.at(-1))) b.reverse();
     lighting(runways, taxiways, roads, aprons, lights, marks, within);
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
-    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, limit };
+    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit };
   }
 
   // Ancho en metros reales para cualquier zoom.
