@@ -66,8 +66,8 @@ const api = {
   ], (u) => get(u, { signal: AbortSignal.timeout(6000) }), (d) => Array.isArray(d?.ac || d?.aircraft))
     .then((d) => ({ ac: d.ac || d.aircraft }))
     .then((d) => (lastAircraft = { t: Date.now(), d }, d))
-    .catch((e) => { // si las tres fallan a la vez, se sigue mostrando el último dato bueno (hasta 20 s)
-      if (lastAircraft && Date.now() - lastAircraft.t < 20000) return lastAircraft.d;
+    .catch((e) => { // si las tres fallan a la vez, se sigue mostrando el último dato bueno (hasta 90 s)
+      if (lastAircraft && Date.now() - lastAircraft.t < 90000) return lastAircraft.d;
       throw e;
     })),
   metar: () => cached('metar', 300000, () => get('https://aviationweather.gov/api/data/metar?ids=LEMD&format=json')),

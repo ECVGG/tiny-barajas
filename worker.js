@@ -28,8 +28,8 @@ async function aircraft() {
       error = new Error('respuesta no válida');
     } catch (e) { error = e; }
   }
-  // Si las tres fallan a la vez, se sigue mostrando el último dato bueno durante 20 s en vez de cortar.
-  if (lastAircraft && Date.now() - lastAircraft.t < 20000) return lastAircraft.d;
+  // Si las tres fallan a la vez, se sigue mostrando el último dato bueno durante 90 s en vez de cortar.
+  if (lastAircraft && Date.now() - lastAircraft.t < 90000) return lastAircraft.d;
   throw error;
 }
 
