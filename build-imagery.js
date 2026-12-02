@@ -55,7 +55,7 @@ async function pool(items, size, work) {
 async function paint(image, z, x, y) {
   // Desenfoque previo: quita el grano y los bloques de compresión de la foto real antes de
   // clasificar, así las manchas de color salen limpias en vez de "pixeladas".
-  const img = sharp(image).removeAlpha().median(3).blur(2.2);
+  const img = sharp(image).removeAlpha().median(3).blur(1.3);
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   const out = illustrate(data, info.width, info.height, tileBounds(z, x, y), scene);
   return sharp(out, { raw: { width: info.width, height: info.height, channels: 3 } }).webp({ quality: 82 });

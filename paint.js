@@ -29,6 +29,10 @@ function classify(r, g, b) {
   if (b > r * 1.12 && b >= g * 0.96 && lum < 125 && sat > 0.18) return 7;
   if (r > g * 1.24 && r > b * 1.35 && lum < 190) return 6;
   if (sat > 0.16 && r >= g && g > b) return lum < 70 ? 1 : 2;
+  // Tierra o vegetación seca y clara (muy habitual en Madrid): tono cálido pero poco
+  // saturado. Si no se separa de aquí, sale clasificada como "blanco" (cubierta/hormigón)
+  // y el terreno natural queda lleno de manchas blancas que no son reales.
+  if (sat > 0.05 && r > b * 1.04 && lum >= 120 && lum < 225) return 2;
   return lum < 100 ? 3 : lum < 178 ? 4 : 5;
 }
 
@@ -103,7 +107,7 @@ function illustrate(raw, w, h, bounds, scene) {
 
   const toPixel = (lon, lat) => [(lon - bounds[0]) / (bounds[2] - bounds[0]) * w, (bounds[3] - lat) / (bounds[3] - bounds[1]) * h];
   const out = Buffer.alloc(n * 3);
-  const cell = Math.max(4, Math.round(w / 48)); // tamaño aproximado de una copa, en píxeles
+  const cell = Math.max(3, Math.round(w / 72)); // tamaño aproximado de una copa, en píxeles: arbolitos, no manchas enormes
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -111,7 +115,7 @@ function illustrate(raw, w, h, bounds, scene) {
       if (classes[i] === 1) {
         const cx = Math.floor(x / cell) * cell + cell / 2, cy = Math.floor(y / cell) * cell + cell / 2;
         const t = hash(Math.floor(x / cell), Math.floor(y / cell));
-        const r = (cell / 2 - 0.4) * (0.6 + t * 0.35);
+        const r = (cell / 2 - 0.4) * (0.45 + t * 0.3); // con hueco entre copas, no pegadas
         color = Math.hypot(x - cx, y - cy) < r ? (t > 0.5 ? TREE_LIGHT : PALETTE[1]) : PALETTE[0];
       }
       const o = i * 3;

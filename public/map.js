@@ -257,15 +257,15 @@ const Scene = (() => {
         const r = rect(0, 0, 25, 25);
         lines.push(f('LineString', [r[3], r[0], r[1]], { kind: 'joint', w: 0.4 }));
       });
-      // Filas de coches con su pasillo de circulación de verdad entre medias (si no, en un
-      // aparcamiento grande sale una rejilla continua que de lejos parece puro ruido).
-      if (kind === 'parking') grid(poly, 2.7, 8, (rect, i, j) => {
-        if (j % 2 !== 0) return; // franja de 8 m de cada dos: pasillo libre, sin coches
-        if (cars >= 5000 || hash(i * 13 + j * 71 + id) < 0.12 || !within(rect(0, 0, 0, 0)[0])) return;
+      // Las bandas de fila/pasillo alineadas a una sola dirección global quedaban torcidas
+      // en una plaza curva (el remolino que se veía): mejor un reparto disperso y con menos
+      // densidad, que no crea ningún patrón repetido vistoso a distancia.
+      if (kind === 'parking') grid(poly, 5, 9, (rect, i, j) => {
+        if (cars >= 5000 || hash(i * 13 + j * 71 + id) < 0.3 || !within(rect(0, 0, 0, 0)[0])) return;
         cars++;
         small = true;
         const color = ['#e8e8e8', '#b8bec6', '#3a3f47', '#b03a2e', '#2e5d9f'][Math.floor(hash(cars) * 5)];
-        block([rect(0.45, 1.5, 2.25, 6)], 0.3, 1.2, color); block([rect(0.55, 2.7, 2.15, 4.8)], 1.2, 1.9, '#56626e');
+        block([rect(1.6, 1.5, 3.4, 6)], 0.3, 1.2, color); block([rect(1.7, 2.7, 3.3, 4.8)], 1.2, 1.9, '#56626e');
         for (const b of blocks.slice(-2)) b.properties.car = true;
       });
     }
