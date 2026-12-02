@@ -57,7 +57,7 @@ export default {
       return json({}, 404);
     } catch (e) {
       console.error(e.message);
-      return json({ error: 'fuente no disponible' }, 502);
+      return json({ error: String(e.message || e).slice(0, 120) }, 502);
     }
   },
 };
