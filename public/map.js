@@ -350,28 +350,12 @@ const Scene = (() => {
     const near = (p) => Math.min(Infinity, ...terminals.flatMap((r) => r.map((q) => Math.hypot((q[0] - p[0]) * MX, (q[1] - p[1]) * MY))));
     for (const b of bridges) if (near(b[0]) > near(b.at(-1))) b.reverse();
     lighting(runways, taxiways, roads, aprons, lights, marks, within);
-    // Viaductos: tablero a la altura real de la capa (unos 6 m por nivel, como un paso elevado)
-    // y pilares cada ~35 m. Dentro y fuera del aeropuerto, igual que en la realidad.
-    for (const e of elevated) {
-      const base = e.layer * 6 - 0.4, top = e.layer * 6 + 0.4, half = e.w / 2;
-      for (let i = 1; i < e.line.length; i++) {
-        const a = e.line[i - 1], b = e.line[i];
-        const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
-        if (!len) continue;
-        const ux = dx / len, uy = dy / len;
-        const deck = [move(a, -uy * half, ux * half), move(b, -uy * half, ux * half), move(b, uy * half, -ux * half), move(a, uy * half, -ux * half)];
-        deck.push(deck[0]);
-        blocks.push(f('Polygon', [deck], { base, top, color: '#8a8d93', small: false }));
-        for (let d = 20; d < len; d += 35) {
-          const p = move(a, ux * d, uy * d);
-          blocks.push(f('Polygon', [circle(p, Math.max(0.9, half * 0.1), 6)], { base: 0, top: base, color: '#75777c', small: false }));
-        }
-      }
-      // Remacha cada unión de tramos (y el final de cada vía) con un disco del ancho del
-      // tablero: si no, entre tramos sueltos de OpenStreetMap quedan huecos y parece un
-      // mosaico de parches sueltos en vez de un viaducto continuo.
-      for (const p of e.line) blocks.push(f('Polygon', [circle(p, half, 10)], { base, top, color: '#8a8d93', small: false }));
-    }
+    // El tablero elevado de los viaductos se quitó: OpenStreetMap usa el mismo "layer" para
+    // desambiguar el orden de dibujo en cruces que no tienen ninguna elevación real de verdad,
+    // y al extruir cualquier layer>0/bridge=yes salían cápsulas sueltas y mal orientadas sobre
+    // rotondas y enlaces (no se podía distinguir un viaducto real de una simple etiqueta de
+    // cruce sin verlo en vivo). `elevated` se deja calculado por si se retoma con más filtro.
+    void elevated;
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
     return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads };
