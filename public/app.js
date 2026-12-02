@@ -51,8 +51,8 @@ map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-ri
 
 async function load(path) {
   const r = await fetch(path);
-  if (!r.ok) throw new Error(r.status);
-  const j = await r.json();
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
   demo = j.demo;
   return j.data;
 }
@@ -168,8 +168,9 @@ async function poll() {
     for (const [k, p] of planes) if (now - p.seen > 30000) { p.marker?.remove(); planes.delete(k); }
     $('status').textContent = `${demo ? 'DEMO (datos ficticios) · ' : 'En vivo · '}${planes.size} aviones`;
     if (selected) showCard();
-  } catch {
-    $('status').textContent = 'Sin datos de aviones, reintentando…';
+  } catch (e) {
+    console.error('aviones:', e);
+    $('status').textContent = `Sin datos de aviones (${e.message || e}), reintentando…`;
   }
   setTimeout(poll, 3000);
 }

@@ -149,6 +149,6 @@ http.createServer(async (req, res) => {
     send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
     console.error(e.message);
-    send(502, '{"error":"fuente no disponible"}');
+    send(502, JSON.stringify({ error: String(e.message || e).slice(0, 120) }));
   }
 }).listen(PORT, () => console.log(`Tiny Barajas en http://localhost:${PORT}${DEMO ? ' (DEMO)' : ''}`));

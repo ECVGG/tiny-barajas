@@ -151,7 +151,7 @@ const Scene = (() => {
         before = d;
       });
     }
-    for (const line of roads) walk(line, 55, (p) => lamp(p, '#ffb65c', 'lamp', true));
+    for (const r of roads) walk(r.line, 55, (p) => lamp(p, '#ffb65c', 'lamp', true));
     for (const ring of aprons) walk(ring, 110, (p) => { lamp(p, '#fff0c8'); lamp(p, '#ffd9a0', 'flood'); });
   }
 
@@ -309,7 +309,7 @@ const Scene = (() => {
       } else if (t.aeroway === 'jet_bridge') {
         if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
-        if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push(c); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
+        if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
         const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
         const layer = parseInt(t.layer) || 0;
         const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
@@ -364,6 +364,10 @@ const Scene = (() => {
           blocks.push(f('Polygon', [circle(p, Math.max(0.9, half * 0.1), 6)], { base: 0, top: base, color: '#75777c', small: false }));
         }
       }
+      // Remacha cada unión de tramos (y el final de cada vía) con un disco del ancho del
+      // tablero: si no, entre tramos sueltos de OpenStreetMap quedan huecos y parece un
+      // mosaico de parches sueltos en vez de un viaducto continuo.
+      for (const p of e.line) blocks.push(f('Polygon', [circle(p, half, 10)], { base, top, color: '#8a8d93', small: false }));
     }
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
