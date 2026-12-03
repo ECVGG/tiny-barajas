@@ -228,9 +228,11 @@ const Scene = (() => {
               const k = Math.min(6, Math.max(0, Math.floor((p[1] - 40.482) / 0.0034)));
               blocks.push(f('Polygon', [circle(p, 1.3, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
             });
-          grid(poly, 6, 6, (rect, i) => {
-            const rise = t4 ? 2.5 + Math.sin(i / 12 * 2 * Math.PI) * 2.2 : 0.6; // ondulación de la T4
-            blocks.push(f('Polygon', [rect(0, 0, 6, 6)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
+          // Malla real de la cubierta de la T4: módulo de 18x72 m, junta de dilatación cada
+          // 72 m (datos del artículo técnico del CSIC sobre su construcción).
+          grid(poly, 18, 18, (rect, i) => {
+            const rise = t4 ? 2.5 + Math.sin(i / 4 * 2 * Math.PI) * 2.2 : 0.6; // onda cada 72 m
+            blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
           });
           small = false;
         } else {
