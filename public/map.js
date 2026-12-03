@@ -119,10 +119,10 @@ const Scene = (() => {
       const a = r.line[0], b = r.line.at(-1), dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
       if (len < 800) continue;
       const ux = dx / len, uy = dy / len, at = (d, s) => move(a, ux * d - uy * s, uy * d + ux * s), half = r.w / 2;
-      for (let d = 0; d <= len; d += 60) for (const s of [-half, half]) lamp(at(d, s), d > len - 600 ? '#ffc04d' : '#fff6dc');
-      for (let d = 30; d < len; d += 30) lamp(at(d, 0), '#f4f8ff', 'lamp', true);
+      for (let d = 0; d <= len; d += 100) for (const s of [-half, half]) lamp(at(d, s), d > len - 600 ? '#ffc04d' : '#fff6dc');
+      for (let d = 60; d < len; d += 60) lamp(at(d, 0), '#f4f8ff', 'lamp', true);
       for (let s = -half; s <= half; s += 5) { lamp(at(0, s), '#35ff7a'); lamp(at(len, s), '#ff3b30'); }
-      for (let d = 30; d <= 600; d += 30) { // aproximación
+      for (let d = 45; d <= 600; d += 45) { // aproximación
         lamp(at(-d, 0), '#ffffff');
         if (d % 150 === 0) for (const s of [-12, -6, 6, 12]) lamp(at(-d, s), '#ffffff', 'lamp', true);
       }
@@ -136,8 +136,8 @@ const Scene = (() => {
     }));
     for (const t of taxiways) {
       const half = t.w / 2;
-      walk(t.line, 30, (p) => lamp(p, '#3dff8b', 'lamp', true));
-      walk(t.line, 45, (p, ux, uy) => { for (const s of [-half, half]) lamp(move(p, -uy * s, ux * s), '#3f7bff', 'lamp', true); });
+      walk(t.line, 55, (p) => lamp(p, '#3dff8b', 'lamp', true));
+      walk(t.line, 75, (p, ux, uy) => { for (const s of [-half, half]) lamp(move(p, -uy * s, ux * s), '#3f7bff', 'lamp', true); });
       // Punto de espera: donde la rodadura cruza los 90 m del eje de una pista.
       let before = null;
       walk(t.line, 4, (p, ux, uy) => {
@@ -151,8 +151,8 @@ const Scene = (() => {
         before = d;
       });
     }
-    for (const r of roads) walk(r.line, 55, (p) => lamp(p, '#ffb65c', 'lamp', true));
-    for (const ring of aprons) walk(ring, 110, (p) => { lamp(p, '#fff0c8'); lamp(p, '#ffd9a0', 'flood'); });
+    for (const r of roads) walk(r.line, 90, (p) => lamp(p, '#ffb65c', 'lamp', true));
+    for (const ring of aprons) walk(ring, 160, (p) => { lamp(p, '#fff0c8'); lamp(p, '#ffd9a0', 'flood'); });
   }
 
   function build(elements) {
@@ -184,7 +184,7 @@ const Scene = (() => {
     };
     let cars = 0;
     const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [], elevated = [];
-    const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [];
+    const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [], grassy = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
@@ -252,6 +252,7 @@ const Scene = (() => {
       if (!kind) return;
       ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'apron', 'water'].indexOf(kind) }));
       if (kind === 'wood') wooded.push(poly);
+      if (kind === 'grass') grassy.push(poly); // césped suelto: unos pocos árboles dispersos, no un bosque
       if (kind === 'apron') aprons.push(poly[0]);
       if (kind === 'apron') grid(poly, 25, 25, (rect) => {
         const r = rect(0, 0, 25, 25);
@@ -313,7 +314,11 @@ const Scene = (() => {
         if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
         if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
-        const w = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
+        // Si OpenStreetMap trae el número de carriles reales, se usa eso (carril de 3,5 m +
+        // arcén) en vez de adivinar solo por el tipo de vía.
+        const byClass = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
+        const lanes = parseFloat(t.lanes);
+        const w = lanes > 0 ? lanes * 3.5 + 3 : byClass;
         const layer = parseInt(t.layer) || 0;
         const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
         const bridge = (t.bridge && t.bridge !== 'no') || layer > 0;
@@ -339,6 +344,22 @@ const Scene = (() => {
           const p = move([x, y], hash(x * 9000 + y) * 12, hash(y * 9000 + x) * 12);
           if (!inside(p, poly[0]) || poly.slice(1).some((h) => inside(p, h))) continue;
           const r = 3 + hash(trees) * 3;
+          const crown = Array.from({ length: 7 }, (_, i) => move(p, Math.cos(i * Math.PI / 3) * r, Math.sin(i * Math.PI / 3) * r));
+          crown[6] = crown[0];
+          block([crown], 0, r * 2, hash(trees++) > 0.5 ? '#4f8f46' : '#639f4d');
+        }
+    }
+    // En césped suelto (medianas, rotondas, jardines) solo unos pocos árboles dispersos,
+    // no una rejilla densa como en un bosque.
+    for (const poly of grassy) {
+      tries = 0;
+      const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
+      for (let x = Math.min(...xs); x < Math.max(...xs) && trees < 2500 && tries < 20000; x += 16 / MX)
+        for (let y = Math.min(...ys); y < Math.max(...ys) && trees < 2500 && tries++ < 20000; y += 16 / MY) {
+          if (hash(x * 7000 + y + 0.3) > 0.16) continue; // disperso: ~1 de cada 6 huecos
+          const p = move([x, y], hash(x * 9000 + y) * 7, hash(y * 9000 + x) * 7);
+          if (!inside(p, poly[0]) || poly.slice(1).some((h) => inside(p, h))) continue;
+          const r = 2.2 + hash(trees) * 1.6;
           const crown = Array.from({ length: 7 }, (_, i) => move(p, Math.cos(i * Math.PI / 3) * r, Math.sin(i * Math.PI / 3) * r));
           crown[6] = crown[0];
           block([crown], 0, r * 2, hash(trees++) > 0.5 ? '#4f8f46' : '#639f4d');

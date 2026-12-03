@@ -27,7 +27,7 @@ const Night = (() => {
       paint: { 'circle-color': '#ffd9a0', 'circle-blur': 1, 'circle-opacity': 0, 'circle-pitch-alignment': 'map',
         'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 4, 18, 260] } });
     map.addLayer({ id: 'glow', type: 'circle', ...common, filter: ['!=', ['get', 'k'], 'flood'],
-      paint: { 'circle-color': ['get', 'c'], 'circle-blur': 1, 'circle-opacity': 0, 'circle-radius': size(2.5, 14) } });
+      paint: { 'circle-color': ['get', 'c'], 'circle-blur': 1, 'circle-opacity': 0, 'circle-radius': size(1.7, 10) } });
     map.addLayer({ id: 'lamps', type: 'circle', ...common, filter: ['!=', ['get', 'k'], 'flood'],
       paint: { 'circle-color': ['get', 'c'], 'circle-opacity': 0, 'circle-radius': size(0.8, 3) } });
   }
@@ -38,8 +38,8 @@ const Night = (() => {
     // Las luces se encienden al empezar a oscurecer.
     const on = Math.min(1, Math.max(0, (n - 0.2) * 2.5));
     map.setPaintProperty('lamps', 'circle-opacity', on);
-    map.setPaintProperty('glow', 'circle-opacity', 0.55 * on);
-    map.setPaintProperty('flood', 'circle-opacity', 0.28 * on);
+    map.setPaintProperty('glow', 'circle-opacity', 0.36 * on);
+    map.setPaintProperty('flood', 'circle-opacity', 0.16 * on);
     for (const id of ['flood', 'glow', 'lamps']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     return n;
   }
