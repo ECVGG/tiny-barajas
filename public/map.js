@@ -193,7 +193,7 @@ const Scene = (() => {
       if (t.aeroway === 'control_tower' || (t.man_made === 'tower' && /control|aircraft/i.test(`${t['tower:type']} ${t.service} ${t.name}`))) {
         const ring = poly[0].slice(1);
         const c = [0, 1].map((k) => ring.reduce((a, p) => a + p[k], 0) / ring.length);
-        const h = parseFloat(t.height) || 60;
+        const h = parseFloat(t.height) || 71; // altura real de la torre de control de Barajas (71 m, 1998)
         small = false;
         block([circle(c, 8)], 0, 6, '#c9c4ba'); block([circle(c, 4.5)], 6, h - 12, '#ece8df');
         block([circle(c, 7)], h - 12, h - 8, '#d8d3c8'); block([circle(c, 10)], h - 8, h - 3, '#3f7fa8');
