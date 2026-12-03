@@ -184,7 +184,7 @@ const Scene = (() => {
     };
     let cars = 0;
     const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [], elevated = [];
-    const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [], grassy = [];
+    const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [], grassy = [], towers = [];
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
@@ -193,11 +193,10 @@ const Scene = (() => {
       if (t.aeroway === 'control_tower' || (t.man_made === 'tower' && /control|aircraft/i.test(`${t['tower:type']} ${t.service} ${t.name}`))) {
         const ring = poly[0].slice(1);
         const c = [0, 1].map((k) => ring.reduce((a, p) => a + p[k], 0) / ring.length);
-        const h = parseFloat(t.height) || 71; // altura real de la torre de control de Barajas (71 m, 1998)
-        small = false;
-        block([circle(c, 8)], 0, 6, '#c9c4ba'); block([circle(c, 4.5)], 6, h - 12, '#ece8df');
-        block([circle(c, 7)], h - 12, h - 8, '#d8d3c8'); block([circle(c, 10)], h - 8, h - 3, '#3f7fa8');
-        block([circle(c, 11)], h - 3, h - 2, '#f4efe4'); block([circle(c, 1)], h - 2, h + 6, '#c0392b');
+        // Geometría real (fuste cónico, núcleo, cabina acristalada, mástil y baliza a 71 m)
+        // modelada primero en Blender y migrada a WebGL: ver buildings3d.js. Aquí solo se
+        // guarda su posición real (centroide del polígono de OSM).
+        towers.push({ kind: 'tower', lon: c[0], lat: c[1] });
         return;
       }
       const part = t['building:part'] && t['building:part'] !== 'no';
@@ -381,7 +380,7 @@ const Scene = (() => {
     void elevated;
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
-    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads };
+    return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads, towers };
   }
 
   // Ancho en metros reales para cualquier zoom.

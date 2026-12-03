@@ -62,7 +62,7 @@ const LAYERS = [['airport', 'pistas y terminales'], ['land', 'carreteras y terre
 const scene = { ground: [], lines: [], marks: [], blocks: [], lights: [] };
 const done = new Set(), ids = new Set();
 async function loadMap() {
-  if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; roads = tiled.roads || []; drawGates(); Traffic.set(roads); $('mapstatus').textContent = ''; return; }
+  if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; roads = tiled.roads || []; towers = tiled.towers || []; drawGates(); Traffic.set(roads); Buildings3D.set(towers); $('mapstatus').textContent = ''; return; }
   // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
   if (!done.size) try {
     const r = await fetch('/scene.json');
@@ -70,7 +70,7 @@ async function loadMap() {
       const s = await r.json();
       for (const key in scene) map.getSource(key).setData(fc(s[key]));
       setLimit(s.limit);
-      gates = s.gates; signs = s.signs; roads = s.roads || []; drawGates(); Traffic.set(roads); Bridges.add(map, s.bridges);
+      gates = s.gates; signs = s.signs; roads = s.roads || []; towers = s.towers || []; drawGates(); Traffic.set(roads); Buildings3D.set(towers); Bridges.add(map, s.bridges);
       $('mapstatus').textContent = '';
       return;
     }
@@ -91,6 +91,7 @@ async function loadMap() {
       }
       if (layer === 'airport') setLimit(s.limit);
       gates.push(...s.gates); signs.push(...s.signs); if (s.roads?.length) { roads.push(...s.roads); Traffic.set(roads); }
+      if (s.towers?.length) { towers.push(...s.towers); Buildings3D.set(towers); }
       if (layer === 'airport') Bridges.add(map, s.bridges);
       done.add(layer);
     } catch (e) {
@@ -101,7 +102,7 @@ async function loadMap() {
   $('mapstatus').textContent = failed.length ? `Falta: ${failed.join(', ')}. Reintentando en 30 s (mira la terminal).` : '';
   if (failed.length) setTimeout(loadMap, 30000);
 }
-let gates = [], signs = [], roads = [];
+let gates = [], signs = [], roads = [], towers = [];
 const gateMarkers = [];
 // Puertas y puestos de estacionamiento: solo de cerca y solo los visibles.
 function drawGates() {
@@ -133,6 +134,7 @@ map.on('load', async () => {
   if (ortho) Scene.usePhoto(map, ortho);
   Clouds.add(map, limit);
   map.addLayer(Planes3D.layer);
+  map.addLayer(Buildings3D.layer);
   Traffic.add(map);
   setLimit(tiled?.limit);
   Night.add(map, Scene.source(tiled));
@@ -221,7 +223,7 @@ function label(p, q) {
 
 let drawn = 0, bridgesAt = 0;
 // Actualiza la luz del mapa y de los aviones.
-function light() { Planes3D.night(Night.apply(map)); map.triggerRepaint(); }
+function light() { const n = Night.apply(map); Planes3D.night(n); Buildings3D.night(n); map.triggerRepaint(); }
 $('light').onclick = () => { $('light').textContent = Night.cycle(); light(); };
 
 function frame() {
