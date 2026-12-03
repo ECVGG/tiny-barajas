@@ -92,6 +92,22 @@ const Scene = (() => {
       }
     }
   }
+  // Rectángulo orientado (mínimo) de un anillo: centro, largo (w, a lo largo del lado más
+  // largo), ancho (d, perpendicular) y rumbo en grados. Igual técnica de ejes que grid().
+  function obb(ring) {
+    const o = ring[0];
+    const xy = ring.map((p) => [(p[0] - o[0]) * MX, (p[1] - o[1]) * MY]);
+    let best = [1, 0], len = 0;
+    for (let i = 1; i < xy.length; i++) {
+      const dx = xy[i][0] - xy[i - 1][0], dy = xy[i][1] - xy[i - 1][1], l = Math.hypot(dx, dy);
+      if (l > len) { len = l; best = [dx / l, dy / l]; }
+    }
+    const [ux, uy] = best;
+    const us = xy.map(([x, y]) => x * ux + y * uy), vs = xy.map(([x, y]) => y * ux - x * uy);
+    const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    return { center: move(o, cu * ux - cv * uy, cu * uy + cv * ux), w: u1 - u0, d: v1 - v0, heading: Math.atan2(ux, uy) * 180 / Math.PI };
+  }
   const circle = (c, r, n = 12) => {
     const ring = Array.from({ length: n }, (_, i) => move(c, Math.cos(i / n * 2 * Math.PI) * r, Math.sin(i / n * 2 * Math.PI) * r));
     return [...ring, ring[0]];
@@ -234,13 +250,20 @@ const Scene = (() => {
             blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
           });
           small = false;
+        } else if (hangar) {
+          // Nave real (cubierta en arco a dos aguas sobre el ancho, puerta grande en la
+          // cabecera): se modeló primero en Blender a partir del mismo rectángulo orientado
+          // mínimo del polígono real de OSM, y se migró a WebGL (buildings3d.js), igual que
+          // la torre de control. Alero y cumbrera proporcionales a la altura real/estimada.
+          const box = obb(poly[0]);
+          towers.push({ kind: 'hangar', lon: box.center[0], lat: box.center[1], w: box.w, d: box.d, heading: box.heading, eave: h * 0.62, ridge: h * 1.12 });
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
-          const wall = colour(t['building:colour']) || (hangar ? '#c5ccd3' : '#e3d9c8');
-          if (h > 8 && !hangar) // franjas de ventanas por planta
+          const wall = colour(t['building:colour']) || '#e3d9c8';
+          if (h > 8) // franjas de ventanas por planta
             for (let z = 0; z < h; z += 3.5) { block(poly, z, Math.min(h, z + 1.8), wall); if (z + 1.8 < h) block(poly, z + 1.8, Math.min(h, z + 3.5), '#6f8798'); }
           else block(poly, 0, h, wall);
-          block(poly, h, h + 1, colour(t['roof:colour']) || (hangar ? '#8d99a6' : roofs[Math.floor(hash(id) * roofs.length)]));
+          block(poly, h, h + 1, colour(t['roof:colour']) || roofs[Math.floor(hash(id) * roofs.length)]);
           blocks.at(-1).properties.roof = true;
         }
         return;

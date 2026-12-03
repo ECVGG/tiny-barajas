@@ -63,6 +63,45 @@ const Buildings3D = (() => {
     return new Float32Array(v);
   }
 
+  // Nave/hangar real: caja con alero (eave) y cubierta en arco hasta la cumbrera (ridge),
+  // a partir del rectángulo orientado mínimo (w = largo, d = ancho) del contorno real de
+  // OSM, con una puerta grande (más oscura) en una cabecera, como en los hangares de
+  // mantenimiento de Barajas. Todo en metros reales, centrado en el origen.
+  function hangar(w, d, eave, ridge) {
+    const v = [];
+    const tri = (a, b, c, m) => {
+      const u = b.map((n, i) => n - a[i]), e = c.map((n, i) => n - a[i]);
+      let n = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]];
+      const l = Math.hypot(...n) || 1;
+      for (const p of [a, b, c]) v.push(...p, n[0] / l, n[1] / l, n[2] / l, m);
+    };
+    const quad = (a, b, c, d2, m) => { tri(a, b, c, m); tri(a, c, d2, m); };
+    const hw = w / 2, hd = d / 2;
+    const wall = (m) => {
+      quad([-hw, -hd, 0], [hw, -hd, 0], [hw, -hd, eave], [-hw, -hd, eave], m); // cabecera sur (puerta)
+      quad([hw, hd, 0], [-hw, hd, 0], [-hw, hd, eave], [hw, hd, eave], m); // cabecera norte
+      quad([-hw, hd, 0], [-hw, -hd, 0], [-hw, -hd, eave], [-hw, hd, eave], m); // lateral oeste
+      quad([hw, -hd, 0], [hw, hd, 0], [hw, hd, eave], [hw, -hd, eave], m); // lateral este
+    };
+    wall(CONCRETE);
+    // Puerta grande (más oscura) centrada en la cabecera sur.
+    quad([-hw * 0.78, -hd, 0], [hw * 0.78, -hd, 0], [hw * 0.78, -hd, eave * 0.88], [-hw * 0.78, -hd, eave * 0.88], CORE);
+    // Cubierta en arco (medio cilindro) de alero a cumbrera, a lo largo del eje w.
+    const N = 16, rise = ridge - eave;
+    const arc = (i) => { const a = Math.PI * i / N; return [Math.cos(a) * hd, -Math.sin(a) * rise + rise]; }; // y en [-hd,hd], z en [0,rise]
+    for (let i = 0; i < N; i++) {
+      const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
+      quad([-hw, y0, eave + z0], [hw, y0, eave + z0], [hw, y1, eave + z1], [-hw, y1, eave + z1], METAL);
+    }
+    // Testeros triangulados bajo el arco en ambas cabeceras.
+    for (const x of [-hw, hw])
+      for (let i = 0; i < N; i++) {
+        const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
+        tri([x, y0, eave + z0], [x, 0, eave], [x, y1, eave + z1], CONCRETE);
+      }
+    return new Float32Array(v);
+  }
+
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const mul = (a, b) => {
     const o = new Float64Array(16);
@@ -72,7 +111,7 @@ const Buildings3D = (() => {
 
   let list = [];
   let night = 0;
-  const MESHES = { tower };
+  const MESHES = { tower, hangar: (w, d, eave, ridge) => hangar(w, d, eave, ridge) };
   let program, loc, cache = new Map();
   const layer = {
     id: 'buildings3d', type: 'custom', renderingMode: '3d',
@@ -110,12 +149,16 @@ const Buildings3D = (() => {
       gl.uniform1f(loc.night, night);
       gl.uniform3fv(loc.colors, ['#c9c4ba', '#a8a299', '#3f7fa8', '#8a8f96', '#e8463a'].flatMap(rgb));
       for (const p of list) {
-        let m = cache.get(p.kind);
+        // Clave de caché: para piezas únicas (torre) basta el tipo; para piezas con tamaño
+        // real propio (naves/hangares, cada una del tamaño de su contorno real de OSM) hay
+        // que incluir las dimensiones redondeadas al metro.
+        const key = p.kind === 'tower' ? 'tower' : `${p.kind}:${Math.round(p.w)}:${Math.round(p.d)}:${Math.round(p.eave)}:${Math.round(p.ridge)}`;
+        let m = cache.get(key);
         if (!m) {
-          const data = MESHES[p.kind]();
+          const data = p.kind === 'tower' ? MESHES.tower() : MESHES[p.kind](p.w, p.d, p.eave, p.ridge);
           m = { buffer: gl.createBuffer(), count: data.length / 7 };
           gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-          cache.set(p.kind, m);
+          cache.set(key, m);
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer);
         for (const [name, size, offset] of [['pos', 3, 0], ['normal', 3, 12], ['mat', 1, 24]]) {
@@ -123,9 +166,11 @@ const Buildings3D = (() => {
           gl.vertexAttribPointer(loc[name], size, gl.FLOAT, false, 28, offset);
         }
         // Escala real (metros) e invariable con el zoom: misma técnica que aviones y coches.
+        // El rumbo (heading, en grados) orienta la pieza como el contorno real del edificio.
         const at = maplibregl.MercatorCoordinate.fromLngLat([p.lon, p.lat], 0);
         const k = at.meterInMercatorCoordinateUnits();
-        const local = [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, at.x, at.y, 0, 1];
+        const r = (p.heading || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+        const local = [k * c, k * s, 0, 0, -k * s, k * c, 0, 0, 0, 0, k, 0, at.x, at.y, 0, 1];
         gl.uniformMatrix4fv(loc.matrix, false, new Float32Array(mul(matrix, local)));
         gl.drawArrays(gl.TRIANGLES, 0, m.count);
       }
