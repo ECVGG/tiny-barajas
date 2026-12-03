@@ -188,6 +188,9 @@ const Scene = (() => {
     // Contornos que ya vienen detallados por partes: no se dibujan encima.
     const parts = elements.filter((e) => e.tags?.['building:part'] && e.geometry).map((e) => e.geometry);
     const surface = (r) => Math.abs(r.reduce((s, p, i) => { const q = r.at(i - 1); return s + q[0] * p[1] - p[0] * q[1]; }, 0)) / 2;
+    // Superficie real en m² de un anillo en lon/lat (surface() a secas da grados², que no
+    // sirve para comparar con un umbral en metros).
+    const areaM2 = (ring) => { const o = ring[0]; return surface(ring.map((p) => [(p[0] - o[0]) * MX, (p[1] - o[1]) * MY])); };
     const detailed = (ring) => {
       let covered = 0;
       const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
@@ -269,6 +272,15 @@ const Scene = (() => {
           else block(poly, 0, h, wall);
           block(poly, h, h + 1, colour(t['roof:colour']) || roofs[Math.floor(hash(id) * roofs.length)]);
           blocks.at(-1).properties.roof = true;
+          // Casetones de instalaciones (climatizadores, lucernarios) en cubiertas de naves
+          // de carga/oficinas reales y grandes: no en las casas pequeñas del extrarradio,
+          // para no llenar media ciudad de aparatos de aire acondicionado de mentira.
+          if (h > 8 && areaM2(poly[0]) > 500)
+            grid(poly, 7, 7, (rect, i, j) => {
+              if (hash(i * 31 + j * 53 + id) > 0.22) return;
+              const s = 1.6 + hash(i + j * 7 + id) * 1.4;
+              blocks.push(f('Polygon', [rect(2.5, 2.5, 2.5 + s, 2.5 + s)], { base: h + 1, top: h + 1 + s * 0.6, color: '#9aa1a8', small: true }));
+            });
         }
         return;
       }
