@@ -88,17 +88,24 @@ const Buildings3D = (() => {
     quad([-hw * 0.78, -hd, 0], [hw * 0.78, -hd, 0], [hw * 0.78, -hd, eave * 0.88], [-hw * 0.78, -hd, eave * 0.88], CORE);
     // Cubierta en arco (medio cilindro) de alero a cumbrera, a lo largo del eje w.
     const N = 16, rise = ridge - eave;
-    const arc = (i) => { const a = Math.PI * i / N; return [Math.cos(a) * hd, -Math.sin(a) * rise + rise]; }; // y en [-hd,hd], z en [0,rise]
+    // y en [-hd,hd] (de un alero al otro) y z en [0,rise]: 0 justo en el alero (empalma con
+    // la pared) y máximo en la cumbrera central. Antes estaba invertido (alto en los aleros,
+    // hundido en el centro), por eso la cubierta parecía flotar separada de las paredes.
+    const arc = (i) => { const a = Math.PI * i / N; return [Math.cos(a) * hd, Math.sin(a) * rise]; };
     for (let i = 0; i < N; i++) {
       const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
       quad([-hw, y0, eave + z0], [hw, y0, eave + z0], [hw, y1, eave + z1], [-hw, y1, eave + z1], METAL);
     }
-    // Testeros triangulados bajo el arco en ambas cabeceras.
-    for (const x of [-hw, hw])
-      for (let i = 0; i < N; i++) {
-        const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
-        tri([x, y0, eave + z0], [x, 0, eave], [x, y1, eave + z1], CONCRETE);
+    // Testeros (hastiales) triangulados bajo el arco en ambas cabeceras: abanico desde un
+    // extremo del arco (que ya está a la altura del alero) hasta el otro, en vez de desde un
+    // "ápice" fijo que no coincidía con la curva real y dejaba huecos/solapes.
+    for (const x of [-hw, hw]) {
+      const [y0, z0] = arc(0);
+      for (let i = 1; i < N; i++) {
+        const [ya, za] = arc(i), [yb, zb] = arc(i + 1);
+        tri([x, y0, eave + z0], [x, ya, eave + za], [x, yb, eave + zb], CONCRETE);
       }
+    }
     return new Float32Array(v);
   }
 

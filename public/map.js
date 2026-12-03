@@ -361,13 +361,17 @@ const Scene = (() => {
         const w = lanes > 0 ? lanes * 3.5 + 3 : byClass;
         const layer = parseInt(t.layer) || 0;
         const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
-        const bridge = (t.bridge && t.bridge !== 'no') || layer > 0;
+        // Solo cuenta como viaducto real la etiqueta explícita bridge=*: un layer>0 suelto en
+        // OpenStreetMap casi siempre es solo para desambiguar el orden de dibujo en un cruce
+        // (rotondas, enlaces), no una elevación de verdad. Confundir ambas cosas fue lo que
+        // antes sacaba cápsulas sueltas y mal orientadas sobre rotondas y enlaces.
+        const bridge = t.bridge && t.bridge !== 'no';
         lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
         if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
       } else if (t.railway) {
         const layer = parseInt(t.layer) || 0;
         const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
-        const bridge = (t.bridge && t.bridge !== 'no') || layer > 0;
+        const bridge = t.bridge && t.bridge !== 'no';
         lines.push(f('LineString', c, { kind: 'rail', w: 4, tunnel }));
         if (bridge) elevated.push({ line: c, w: 4, layer: Math.max(1, layer) });
       } else if (closed) area([c], t, e.id);
@@ -411,12 +415,26 @@ const Scene = (() => {
     const near = (p) => Math.min(Infinity, ...terminals.flatMap((r) => r.map((q) => Math.hypot((q[0] - p[0]) * MX, (q[1] - p[1]) * MY))));
     for (const b of bridges) if (near(b[0]) > near(b.at(-1))) b.reverse();
     lighting(runways, taxiways, roads, aprons, lights, marks, within);
-    // El tablero elevado de los viaductos se quitó: OpenStreetMap usa el mismo "layer" para
-    // desambiguar el orden de dibujo en cruces que no tienen ninguna elevación real de verdad,
-    // y al extruir cualquier layer>0/bridge=yes salían cápsulas sueltas y mal orientadas sobre
-    // rotondas y enlaces (no se podía distinguir un viaducto real de una simple etiqueta de
-    // cruce sin verlo en vivo). `elevated` se deja calculado por si se retoma con más filtro.
-    void elevated;
+    // Tablero elevado de los viaductos reales (bridge=yes/viaduct/..., nunca un layer>0 suelto:
+    // ver el filtro más arriba). Gálibo mínimo real de una autovía española: 5,5 m libres bajo
+    // el tablero (Norma 3.1-IC), más el canto del tablero (~1 m) -> base a 5,5 m, cara superior
+    // a ~6,5 m por nivel de "layer". Pilares de hormigón cada ~28 m, como en un viaducto real
+    // de tablero continuo de vigas, no en cada rotonda o enlace (esos ya no llevan bridge=yes).
+    for (const e of elevated) {
+      const base = 5.5 * e.layer, top = base + 1.0;
+      for (let i = 1; i < e.line.length; i++) {
+        const a = e.line[i - 1], b = e.line[i];
+        const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+        if (!len) continue;
+        const ux = dx / len, uy = dy / len, nx = -uy * e.w / 2, ny = ux * e.w / 2;
+        const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
+        blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color: '#9aa0a8', small: false }));
+        blocks.push(f('Polygon', [[...ring, ring[0]]], { base: top, top: top + 0.15, color: '#d9d5cc', small: false })); // marcas claras del borde del tablero
+      }
+      if (base < 2) continue; // pasarela peatonal baja: sin pilares de viaducto
+      const pierR = Math.max(0.9, Math.min(1.8, e.w * 0.08));
+      walk(e.line, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: base, color: '#8a8f96', small: false })));
+    }
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
     return { ground, lines, marks, blocks: blocks.filter((b) => within(b.geometry.coordinates[0][0])), lights, gates, signs, bridges: bridges.filter((b) => within(b[0])), limit, roads, towers };
