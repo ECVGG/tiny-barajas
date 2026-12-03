@@ -136,6 +136,7 @@ map.on('load', async () => {
   map.addLayer(Planes3D.layer);
   map.addLayer(Buildings3D.layer);
   Traffic.add(map);
+  GroundVehicles.add(map);
   setLimit(tiled?.limit);
   Night.add(map, Scene.source(tiled));
   Bridges.add(map, []);
@@ -155,20 +156,25 @@ async function poll() {
     const d = await load('/api/aircraft');
     const now = Date.now();
     for (const a of d?.ac || []) {
-      if (a.lat == null || a.lon == null || /^C/.test(a.category || '')) continue;
+      if (a.lat == null || a.lon == null) continue;
+      // La categoría de emisor ADS-B dice si es un avión o un vehículo de tierra que también
+      // emite (C1 vehículo de emergencia, C2 vehículo de servicio/"follow me", C3 obstáculo
+      // puntual fijo): no se descarta, se dibuja como lo que realmente es.
+      const ground = /^C[123]$/.test(a.category || '');
       // Altura sobre el campo (elevación 1998 ft) en metros.
       const z = a.alt_baro === 'ground' ? 0 : Math.max(0, ((a.alt_baro ?? 1998) - 1998) * 0.3048);
       const p = planes.get(a.hex) || { hex: a.hex, hist: [], heading: 0 };
-      Object.assign(p, { call: (a.flight || '').trim(), reg: a.r, type: a.t, alt: a.alt_baro, gs: a.gs, seen: now });
+      Object.assign(p, { call: (a.flight || '').trim(), reg: a.r, type: a.t, alt: a.alt_baro, gs: a.gs, seen: now, ground, cat: a.category });
       p.heading = a.track ?? a.true_heading ?? p.heading;
       const t = now - (a.seen_pos || 0) * 1000, prev = p.hist.at(-1);
       if (!prev || t > prev.t + 200) p.hist.push({ t, lat: a.lat, lon: a.lon, z, h: p.heading, gs: a.gs || 0 });
       if (p.hist.length > 40) p.hist.shift();
       planes.set(a.hex, p);
-      collect(p);
+      if (!ground) collect(p); // el juego de coleccionar aerolíneas es solo para aviones
     }
     for (const [k, p] of planes) if (now - p.seen > 30000) { p.marker?.remove(); planes.delete(k); }
-    $('status').textContent = `${demo ? 'DEMO (datos ficticios) · ' : 'En vivo · '}${planes.size} aviones`;
+    const nAircraft = [...planes.values()].filter((p) => !p.ground).length;
+    $('status').textContent = `${demo ? 'DEMO (datos ficticios) · ' : 'En vivo · '}${nAircraft} aviones`;
     if (selected) showCard();
   } catch (e) {
     console.error('aviones:', e);
@@ -231,7 +237,7 @@ function frame() {
   if (!ready || document.hidden) return;
   if (tv && planes.size) {
     if (!planes.has(selected) || Date.now() - tvSince > 30000) {
-      const all = [...planes.values()];
+      const all = [...planes.values()].filter((p) => !p.ground); // la cámara automática solo sigue aviones
       const low = all.filter((p) => p.hist.at(-1).z < 600);
       const pool = low.length ? low : all;
       selected = pool[Math.floor(Math.random() * pool.length)].hex;
@@ -241,10 +247,15 @@ function frame() {
     const c = map.getCenter();
     map.jumpTo({ center: [c.lng + (q.lon - c.lng) * 0.08, c.lat + (q.lat - c.lat) * 0.08], zoom: map.getZoom() + (15.5 - map.getZoom()) * 0.05 });
   }
-  const list = [], parked = [];
+  const list = [], parked = [], ground = [];
   for (const p of planes.values()) {
     const q = position(p);
     if (!Clouds.inside(limit, q.lon, q.lat) && p.hex !== selected) { p.marker?.remove(); p.marker = null; continue; }
+    if (p.ground) { // vehículo de tierra (o baliza fija) por ADS-B real, no un avión
+      ground.push({ lon: q.lon, lat: q.lat, heading: q.h, cat: p.cat });
+      p.marker?.remove(); p.marker = null;
+      continue;
+    }
     list.push(model(p, q));
     if (q.z < 5 && (p.gs || 0) < 1) parked.push(list.at(-1));
     // En la vista lejana, los aviones en tierra no llevan etiqueta para no amontonarlas.
@@ -252,6 +263,8 @@ function frame() {
     else label(p, q);
   }
   Planes3D.set(list);
+  GroundVehicles.set(ground);
+  GroundVehicles.update();
   Traffic.update(performance.now());
   if (performance.now() - bridgesAt > 100) { bridgesAt = performance.now(); Bridges.update(map, parked); }
   if (list.length || drawn) map.triggerRepaint();
