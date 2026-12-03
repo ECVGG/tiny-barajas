@@ -243,6 +243,10 @@ const Scene = (() => {
               const k = Math.min(6, Math.max(0, Math.floor((p[1] - 40.482) / 0.0034)));
               blocks.push(f('Polygon', [circle(p, 1.3, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
             });
+          else // parasol de aletas verticales de hormigón, como en la fachada real de la
+            // terminal histórica T1 (Luis Gutiérrez Soto, 1954): celosía repetida cada poco
+            // más de 2 m en toda la franja acristalada.
+            walk(poly[0], 2.3, (p) => blocks.push(f('Polygon', [circle(p, 0.35, 4)], { base: 2.5, top: h - 2.5, color: '#cdc6b8', small: true })));
           // Malla real de la cubierta de la T4: módulo de 18x72 m, junta de dilatación cada
           // 72 m (datos del artículo técnico del CSIC sobre su construcción).
           grid(poly, 18, 18, (rect, i) => {
