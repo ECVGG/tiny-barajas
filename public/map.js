@@ -128,6 +128,58 @@ const Scene = (() => {
     }
   }
 
+  // Línea paralela a otra, desplazada "d" metros a su derecha (normal local en cada vértice).
+  function offsetLine(line, d) {
+    if (!d) return line;
+    return line.map((p, i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+      const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy) || 1;
+      return move(p, -dy / len * d, dx / len * d);
+    });
+  }
+  // Rectángulo (una raya de pintura) centrado en p, orientado según la dirección de avance (ux,uy).
+  function dashRect(p, ux, uy, len, wid) {
+    const hl = len / 2, hw = wid / 2;
+    const at = (lx, ly) => move(p, ux * lx - uy * ly, uy * lx + ux * ly);
+    return [at(hl, hw), at(hl, -hw), at(-hl, -hw), at(-hl, hw), at(hl, hw)];
+  }
+  // Franja continua (arcén, borde de carril) a un desplazamiento lateral fijo de la vía.
+  function solidStripe(line, offset, width, base, top, color) {
+    const off = offsetLine(line, offset);
+    for (let i = 1; i < off.length; i++) {
+      const a = off[i - 1], b = off[i];
+      const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+      if (!len) continue;
+      const ux = dx / len, uy = dy / len, nx = -uy * width / 2, ny = ux * width / 2;
+      const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
+      blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
+    }
+  }
+  let laneMarks = 0;
+  // Carretera real en 3D: firme de asfalto a la altura real (0 en tierra, la del tablero si
+  // es un viaducto), arcenes y carriles pintados por separado según el ancho/carriles reales
+  // de OpenStreetMap. Sustituye a la línea plana que se dibujaba antes para las vías
+  // principales (autovías/nacionales): esa ya no se dibuja debajo de esta.
+  function roadDeck(line, w, base, tunnel) {
+    const asphalt = tunnel ? '#26282c' : '#3a3d42';
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i];
+      const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+      if (!len) continue;
+      const ux = dx / len, uy = dy / len, nx = -uy * w / 2, ny = ux * w / 2;
+      const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
+      blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top: base + 0.12, color: asphalt, small: true }));
+    }
+    if (tunnel || laneMarks > 15000) return; // dentro de un túnel no se ven las rayas desde fuera
+    solidStripe(line, -w / 2 + 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    solidStripe(line, w / 2 - 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    const nLanes = Math.max(2, Math.round(w / 3.8));
+    for (let k = 1; k < nLanes && laneMarks < 15000; k++) {
+      const laneLine = offsetLine(line, -w / 2 + k * (w / nLanes));
+      walk(laneLine, 9, (p, ux, uy) => { laneMarks++; blocks.push(f('Polygon', [dashRect(p, ux, uy, 3, 0.22)], { base: base + 0.1, top: base + 0.13, color: '#f2efe4', small: true })); });
+    }
+  }
+
   // Balizamiento y marcas de espera, deducidos de la geometría de pistas y rodaduras.
   function lighting(runways, taxiways, roads, aprons, lights, marks, within) {
     const lamp = (p, c, k = 'lamp', small = false) => { if (within(p)) lights.push(f('Point', p, { c, k, small })); };
@@ -353,7 +405,8 @@ const Scene = (() => {
       } else if (t.aeroway === 'jet_bridge') {
         if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
-        if (/^(motorway|trunk|primary)/.test(t.highway)) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
+        const major = /^(motorway|trunk|primary)/.test(t.highway);
+        if (major) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
         // Si OpenStreetMap trae el número de carriles reales, se usa eso (carril de 3,5 m +
         // arcén) en vez de adivinar solo por el tipo de vía.
         const byClass = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
@@ -366,8 +419,16 @@ const Scene = (() => {
         // (rotondas, enlaces), no una elevación de verdad. Confundir ambas cosas fue lo que
         // antes sacaba cápsulas sueltas y mal orientadas sobre rotondas y enlaces.
         const bridge = t.bridge && t.bridge !== 'no';
-        lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
-        if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
+        if (major) {
+          // Autovías/nacionales: carretera real en 3D (firme + carriles pintados), a la altura
+          // real (tierra o, si es un viaducto de verdad, la del tablero). No lleva ya la línea
+          // plana de debajo: el firme en 3D la sustituye del todo.
+          roadDeck(c, w, bridge ? 5.5 * Math.max(1, layer) + 1.0 : 0, tunnel);
+          if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer), surfaced: true });
+        } else {
+          lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
+          if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
+        }
       } else if (t.railway) {
         const layer = parseInt(t.layer) || 0;
         const tunnel = (t.tunnel && t.tunnel !== 'no') || layer < 0;
@@ -428,8 +489,11 @@ const Scene = (() => {
         if (!len) continue;
         const ux = dx / len, uy = dy / len, nx = -uy * e.w / 2, ny = ux * e.w / 2;
         const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
+        // La losa estructural siempre se dibuja (hormigón); el firme/rayas de encima solo los
+        // pone roadDeck para las vías ya pasadas a 3D (e.surfaced). Para el ferrocarril (que no
+        // pasa por roadDeck) se deja también el borde claro de antes, a modo de balasto/andén.
         blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color: '#9aa0a8', small: false }));
-        blocks.push(f('Polygon', [[...ring, ring[0]]], { base: top, top: top + 0.15, color: '#d9d5cc', small: false })); // marcas claras del borde del tablero
+        if (!e.surfaced) blocks.push(f('Polygon', [[...ring, ring[0]]], { base: top, top: top + 0.15, color: '#d9d5cc', small: false }));
       }
       if (base < 2) continue; // pasarela peatonal baja: sin pilares de viaducto
       const pierR = Math.max(0.9, Math.min(1.8, e.w * 0.08));
