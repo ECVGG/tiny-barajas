@@ -144,7 +144,7 @@ const Scene = (() => {
     return [at(hl, hw), at(hl, -hw), at(-hl, -hw), at(-hl, hw), at(hl, hw)];
   }
   // Franja continua (arcén, borde de carril) a un desplazamiento lateral fijo de la vía.
-  function solidStripe(line, offset, width, base, top, color) {
+  function solidStripe(blocks, line, offset, width, base, top, color) {
     const off = offsetLine(line, offset);
     for (let i = 1; i < off.length; i++) {
       const a = off[i - 1], b = off[i];
@@ -155,12 +155,13 @@ const Scene = (() => {
       blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
     }
   }
-  let laneMarks = 0;
   // Carretera real en 3D: firme de asfalto a la altura real (0 en tierra, la del tablero si
   // es un viaducto), arcenes y carriles pintados por separado según el ancho/carriles reales
   // de OpenStreetMap. Sustituye a la línea plana que se dibujaba antes para las vías
-  // principales (autovías/nacionales): esa ya no se dibuja debajo de esta.
-  function roadDeck(line, w, base, tunnel) {
+  // principales (autovías/nacionales): esa ya no se dibuja debajo de esta. `lanes` es un
+  // contador compartido {n} para no disparar la cantidad de geometría (y el tiempo de carga)
+  // en toda la red de autovías del área.
+  function roadDeck(blocks, lanes, line, w, base, tunnel) {
     const asphalt = tunnel ? '#26282c' : '#3a3d42';
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i];
@@ -170,13 +171,13 @@ const Scene = (() => {
       const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
       blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top: base + 0.12, color: asphalt, small: true }));
     }
-    if (tunnel || laneMarks > 15000) return; // dentro de un túnel no se ven las rayas desde fuera
-    solidStripe(line, -w / 2 + 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
-    solidStripe(line, w / 2 - 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    if (tunnel || lanes.n > 15000) return; // dentro de un túnel no se ven las rayas desde fuera
+    solidStripe(blocks, line, -w / 2 + 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    solidStripe(blocks, line, w / 2 - 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
     const nLanes = Math.max(2, Math.round(w / 3.8));
-    for (let k = 1; k < nLanes && laneMarks < 15000; k++) {
+    for (let k = 1; k < nLanes && lanes.n < 15000; k++) {
       const laneLine = offsetLine(line, -w / 2 + k * (w / nLanes));
-      walk(laneLine, 9, (p, ux, uy) => { laneMarks++; blocks.push(f('Polygon', [dashRect(p, ux, uy, 3, 0.22)], { base: base + 0.1, top: base + 0.13, color: '#f2efe4', small: true })); });
+      walk(laneLine, 9, (p, ux, uy) => { lanes.n++; blocks.push(f('Polygon', [dashRect(p, ux, uy, 3, 0.22)], { base: base + 0.1, top: base + 0.13, color: '#f2efe4', small: true })); });
     }
   }
 
@@ -256,6 +257,7 @@ const Scene = (() => {
     let cars = 0;
     const bridges = [], terminals = [], runways = [], taxiways = [], roads = [], aprons = [], lights = [], signs = [], elevated = [];
     const ground = [], lines = [], marks = [], blocks = [], gates = [], wooded = [], grassy = [], towers = [];
+    const laneMarks = { n: 0 }; // contador compartido para roadDeck: evita disparar la geometría
     let small = false; // casas y árboles: solo se dibujan de cerca
     const block = (poly, base, top, color) => blocks.push(f('Polygon', poly, { base, top, color, small }));
 
@@ -423,7 +425,7 @@ const Scene = (() => {
           // Autovías/nacionales: carretera real en 3D (firme + carriles pintados), a la altura
           // real (tierra o, si es un viaducto de verdad, la del tablero). No lleva ya la línea
           // plana de debajo: el firme en 3D la sustituye del todo.
-          roadDeck(c, w, bridge ? 5.5 * Math.max(1, layer) + 1.0 : 0, tunnel);
+          roadDeck(blocks, laneMarks, c, w, bridge ? 5.5 * Math.max(1, layer) + 1.0 : 0, tunnel);
           if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer), surfaced: true });
         } else {
           lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
