@@ -166,33 +166,53 @@ const Scene = (() => {
       blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
     }
   }
-  // Un tramo de firme (ribbon de ancho w) entre dos puntos, a una altura plana base/top.
-  function ribbonQuad(blocks, a, b, w, base, top, color) {
-    const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
-    if (!len) return;
-    const ux = dx / len, uy = dy / len, nx = -uy * w / 2, ny = ux * w / 2;
-    const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
-    blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
-  }
-  // Reparte una línea en tramos cortos de longitud ~step, con la distancia acumulada (s0,s1)
-  // de cada uno: hace falta para calcular la altura real de una rampa de acceso a un puente.
-  function split(line, step) {
-    const segs = []; let total = 0;
+  // Reparte una línea en puntos a paso ~step (conservando los vértices reales de la curva),
+  // con la distancia acumulada de cada uno: hace falta para la altura real de una rampa.
+  function resample(line, step) {
+    const pts = [line[0]], s = [0]; let acc = 0;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i];
       const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
-      if (len) { segs.push({ a, b, dx, dy, len }); total += len; }
+      if (!len) continue;
+      const n = Math.max(1, Math.round(len / step));
+      for (let k = 1; k <= n; k++) { const t = k / n; pts.push(move(a, dx * t, dy * t)); acc += len / n; s.push(acc); }
     }
-    const out = []; let acc = 0;
-    for (const seg of segs) {
-      const n = Math.max(1, Math.round(seg.len / step));
-      for (let k = 0; k < n; k++) {
-        const t0 = k / n, t1 = (k + 1) / n;
-        out.push({ a: move(seg.a, seg.dx * t0, seg.dy * t0), b: move(seg.a, seg.dx * t1, seg.dy * t1), s0: acc + seg.len * t0, s1: acc + seg.len * t1 });
+    return { pts, s, total: acc };
+  }
+  // Franja continua de ancho w siguiendo una polilínea, como volumen 3D. A diferencia de unir
+  // rectángulos sueltos por tramo (cada uno con su propia perpendicular, que en cualquier curva
+  // deja huecos y dientes de sierra entre un tramo y el siguiente: así salía antes el efecto de
+  // carretera "rota"), los puntos de borde izq./dcho. se calculan UNA sola vez por vértice (con
+  // la misma bisectriz de offsetLine) y los tramos vecinos comparten esos mismos vértices, con
+  // lo que la franja queda soldada en toda curva, por cerrada que sea.
+  function roadStrip(blocks, line, w, deckH, color, earthColor) {
+    const { pts, s, total } = resample(line, 6);
+    const leftW = offsetLine(pts, w / 2), rightW = offsetLine(pts, -w / 2);
+    const quad = (L, R, i, base, top, c, small) => blocks.push(f('Polygon', [[L[i - 1], L[i], R[i], R[i - 1], L[i - 1]]], { base, top, color: c, small: !!small }));
+    if (!deckH) {
+      for (let i = 1; i < pts.length; i++) quad(leftW, rightW, i, 0, 0.12, color, true);
+      return { centerLine: pts, flatTotal: total };
+    }
+    // Pendiente real de acceso (~5%, típica de autovía): nunca un salto en el aire, el terraplén
+    // es sólido y anclado al suelo en todo su recorrido hasta enlazar con el tablero elevado.
+    const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
+    const leftE = offsetLine(pts, w / 2 + 2), rightE = offsetLine(pts, -(w / 2 + 2));
+    const center = [];
+    for (let i = 1; i < pts.length; i++) {
+      const mid = (s[i - 1] + s[i]) / 2, d = Math.min(mid, total - mid);
+      if (d >= rampLen) {
+        // Viga/losa estructural visible bajo el firme (no solo una lámina fina flotando sobre
+        // los pilares, que era lo que antes parecía un "puente pintado" sin masa de verdad).
+        quad(leftW, rightW, i, deckH - 0.8, deckH - 0.05, '#7d8089', false);
+        quad(leftW, rightW, i, deckH, deckH + 0.12, color, true);
+        center.push(pts[i - 1], pts[i]);
+      } else {
+        const h = Math.max(0.3, d / rampLen * deckH);
+        quad(leftE, rightE, i, 0, h, earthColor, false);
+        quad(leftW, rightW, i, 0, h + 0.12, color, true);
       }
-      acc += seg.len;
     }
-    return { segs: out, total };
+    return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen };
   }
   // Carretera real en 3D: firme de asfalto, arcenes y carriles pintados según el ancho/número
   // de carriles reales de OpenStreetMap, a la altura que de verdad le toca. Si es un viaducto
@@ -205,27 +225,10 @@ const Scene = (() => {
   // carga) en toda la red de autovías del área.
   function roadDeck(blocks, lanes, line, w, deckH, tunnel) {
     const asphalt = tunnel ? '#26282c' : '#3a3d42';
-    let centerLine = line, flatTotal = 0;
-    if (!deckH) {
-      for (let i = 1; i < line.length; i++) ribbonQuad(blocks, line[i - 1], line[i], w, 0, 0.12, asphalt);
-    } else {
-      const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
-      const { segs, total } = split(line, 6);
-      const center = [];
-      for (const seg of segs) {
-        const sMid = (seg.s0 + seg.s1) / 2, d = Math.min(sMid, total - sMid);
-        if (d >= rampLen) { ribbonQuad(blocks, seg.a, seg.b, w, deckH, deckH + 0.12, asphalt); center.push(seg.a, seg.b); }
-        else { // terraplén de acceso real: sólido desde el suelo, nunca en el aire
-          const h = Math.max(0.3, d / rampLen * deckH);
-          ribbonQuad(blocks, seg.a, seg.b, w + 4, 0, h, '#9a9480');
-          ribbonQuad(blocks, seg.a, seg.b, w, 0, h + 0.12, asphalt);
-        }
-      }
-      if (center.length > 1) {
-        const pierR = Math.max(0.9, Math.min(1.8, w * 0.08));
-        walkS(center, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: deckH, color: '#8a8f96', small: false })));
-        centerLine = center; flatTotal = total - 2 * rampLen;
-      } else centerLine = null; // puente demasiado corto: todo rampa, sin tablero plano
+    const { centerLine, flatTotal } = roadStrip(blocks, line, w, deckH, asphalt, '#9a9480');
+    if (deckH && centerLine) {
+      const pierR = Math.max(0.9, Math.min(1.8, w * 0.08));
+      walkS(centerLine, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: deckH - 0.8, color: '#8a8f96', small: false })));
     }
     if (tunnel || lanes.n > 15000 || !centerLine || (deckH && flatTotal < 10)) return;
     const base = deckH || 0;
@@ -562,24 +565,10 @@ const Scene = (() => {
     // en el aire, con el tablero y los pilares solo en el tramo ya a su altura final.
     for (const e of elevated) {
       const clearance = 5.5 * e.layer, deckTop = clearance + 1.0;
-      const rampLen = Math.min(140, Math.max(20, deckTop / 0.05));
-      const { segs, total } = split(e.line, 6);
-      const center = [];
-      for (const seg of segs) {
-        const sMid = (seg.s0 + seg.s1) / 2, d = Math.min(sMid, total - sMid);
-        if (d >= rampLen) {
-          ribbonQuad(blocks, seg.a, seg.b, e.w, clearance, deckTop, '#9aa0a8');
-          ribbonQuad(blocks, seg.a, seg.b, e.w, deckTop, deckTop + 0.15, '#d9d5cc');
-          center.push(seg.a, seg.b);
-        } else {
-          const h = Math.max(0.3, d / rampLen * deckTop);
-          ribbonQuad(blocks, seg.a, seg.b, e.w + 4, 0, h, '#9a9480');
-          ribbonQuad(blocks, seg.a, seg.b, e.w, 0, h + 0.15, '#d9d5cc');
-        }
-      }
-      if (center.length > 1 && clearance >= 2) { // pasarela peatonal baja: sin pilares de viaducto
+      const { centerLine } = roadStrip(blocks, e.line, e.w, deckTop, '#d9d5cc', '#9a9480');
+      if (centerLine && clearance >= 2) { // pasarela peatonal baja: sin pilares de viaducto
         const pierR = Math.max(0.9, Math.min(1.8, e.w * 0.08));
-        walkS(center, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: clearance, color: '#8a8f96', small: false })));
+        walkS(centerLine, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: clearance, color: '#8a8f96', small: false })));
       }
     }
     ground.sort((a, b) => a.properties.order - b.properties.order);
