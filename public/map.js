@@ -128,6 +128,17 @@ const Scene = (() => {
     }
   }
 
+  // Igual que walk(), pero además da la distancia acumulada "s" desde el principio de la
+  // línea: hace falta para calcular la altura real de una rampa de acceso a un puente.
+  function walkS(line, step, visit) {
+    let carry = 0, s = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], dx = (line[i][0] - a[0]) * MX, dy = (line[i][1] - a[1]) * MY, len = Math.hypot(dx, dy);
+      if (!len) continue;
+      for (; carry < len; carry += step) visit(move(a, dx / len * carry, dy / len * carry), dx / len, dy / len, s + carry);
+      carry -= len; s += len;
+    }
+  }
   // Línea paralela a otra, desplazada "d" metros a su derecha (normal local en cada vértice).
   function offsetLine(line, d) {
     if (!d) return line;
@@ -155,28 +166,74 @@ const Scene = (() => {
       blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
     }
   }
-  // Carretera real en 3D: firme de asfalto a la altura real (0 en tierra, la del tablero si
-  // es un viaducto), arcenes y carriles pintados por separado según el ancho/carriles reales
-  // de OpenStreetMap. Sustituye a la línea plana que se dibujaba antes para las vías
-  // principales (autovías/nacionales): esa ya no se dibuja debajo de esta. `lanes` es un
-  // contador compartido {n} para no disparar la cantidad de geometría (y el tiempo de carga)
-  // en toda la red de autovías del área.
-  function roadDeck(blocks, lanes, line, w, base, tunnel) {
-    const asphalt = tunnel ? '#26282c' : '#3a3d42';
+  // Un tramo de firme (ribbon de ancho w) entre dos puntos, a una altura plana base/top.
+  function ribbonQuad(blocks, a, b, w, base, top, color) {
+    const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
+    if (!len) return;
+    const ux = dx / len, uy = dy / len, nx = -uy * w / 2, ny = ux * w / 2;
+    const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
+    blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color, small: true }));
+  }
+  // Reparte una línea en tramos cortos de longitud ~step, con la distancia acumulada (s0,s1)
+  // de cada uno: hace falta para calcular la altura real de una rampa de acceso a un puente.
+  function split(line, step) {
+    const segs = []; let total = 0;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i];
       const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
-      if (!len) continue;
-      const ux = dx / len, uy = dy / len, nx = -uy * w / 2, ny = ux * w / 2;
-      const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
-      blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top: base + 0.12, color: asphalt, small: true }));
+      if (len) { segs.push({ a, b, dx, dy, len }); total += len; }
     }
-    if (tunnel || lanes.n > 15000) return; // dentro de un túnel no se ven las rayas desde fuera
-    solidStripe(blocks, line, -w / 2 + 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
-    solidStripe(blocks, line, w / 2 - 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    const out = []; let acc = 0;
+    for (const seg of segs) {
+      const n = Math.max(1, Math.round(seg.len / step));
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 1) / n;
+        out.push({ a: move(seg.a, seg.dx * t0, seg.dy * t0), b: move(seg.a, seg.dx * t1, seg.dy * t1), s0: acc + seg.len * t0, s1: acc + seg.len * t1 });
+      }
+      acc += seg.len;
+    }
+    return { segs: out, total };
+  }
+  // Carretera real en 3D: firme de asfalto, arcenes y carriles pintados según el ancho/número
+  // de carriles reales de OpenStreetMap, a la altura que de verdad le toca. Si es un viaducto
+  // (deckH > 0), el tablero plano sobre pilares solo va en el tramo central; en los extremos
+  // sube como un terraplén real de acceso (sólido, anclado al suelo en todo momento), con una
+  // pendiente del 5% típica de autovía — así nunca hay un salto en el aire ni un hueco entre
+  // la carretera a nivel de tierra y el tablero elevado, que era justo el fallo de antes (el
+  // puente quedaba "pintado" encima de la carretera en vez de empalmar con ella de verdad).
+  // `lanes` es un contador compartido {n} para no disparar la geometría (ni el tiempo de
+  // carga) en toda la red de autovías del área.
+  function roadDeck(blocks, lanes, line, w, deckH, tunnel) {
+    const asphalt = tunnel ? '#26282c' : '#3a3d42';
+    let centerLine = line, flatTotal = 0;
+    if (!deckH) {
+      for (let i = 1; i < line.length; i++) ribbonQuad(blocks, line[i - 1], line[i], w, 0, 0.12, asphalt);
+    } else {
+      const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
+      const { segs, total } = split(line, 6);
+      const center = [];
+      for (const seg of segs) {
+        const sMid = (seg.s0 + seg.s1) / 2, d = Math.min(sMid, total - sMid);
+        if (d >= rampLen) { ribbonQuad(blocks, seg.a, seg.b, w, deckH, deckH + 0.12, asphalt); center.push(seg.a, seg.b); }
+        else { // terraplén de acceso real: sólido desde el suelo, nunca en el aire
+          const h = Math.max(0.3, d / rampLen * deckH);
+          ribbonQuad(blocks, seg.a, seg.b, w + 4, 0, h, '#9a9480');
+          ribbonQuad(blocks, seg.a, seg.b, w, 0, h + 0.12, asphalt);
+        }
+      }
+      if (center.length > 1) {
+        const pierR = Math.max(0.9, Math.min(1.8, w * 0.08));
+        walkS(center, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: deckH, color: '#8a8f96', small: false })));
+        centerLine = center; flatTotal = total - 2 * rampLen;
+      } else centerLine = null; // puente demasiado corto: todo rampa, sin tablero plano
+    }
+    if (tunnel || lanes.n > 15000 || !centerLine || (deckH && flatTotal < 10)) return;
+    const base = deckH || 0;
+    solidStripe(blocks, centerLine, -w / 2 + 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
+    solidStripe(blocks, centerLine, w / 2 - 0.35, 0.3, base + 0.1, base + 0.13, '#e8e4d8');
     const nLanes = Math.max(2, Math.round(w / 3.8));
     for (let k = 1; k < nLanes && lanes.n < 15000; k++) {
-      const laneLine = offsetLine(line, -w / 2 + k * (w / nLanes));
+      const laneLine = offsetLine(centerLine, -w / 2 + k * (w / nLanes));
       walk(laneLine, 9, (p, ux, uy) => { lanes.n++; blocks.push(f('Polygon', [dashRect(p, ux, uy, 3, 0.22)], { base: base + 0.1, top: base + 0.13, color: '#f2efe4', small: true })); });
     }
   }
@@ -425,8 +482,10 @@ const Scene = (() => {
           // Autovías/nacionales: carretera real en 3D (firme + carriles pintados), a la altura
           // real (tierra o, si es un viaducto de verdad, la del tablero). No lleva ya la línea
           // plana de debajo: el firme en 3D la sustituye del todo.
+          // roadDeck ya resuelve el terraplén de acceso y los pilares del tramo central
+          // internamente (con rampa real, nunca un salto en el aire): no hace falta además
+          // apuntarla en `elevated`, que dibujaba un tablero plano a altura constante.
           roadDeck(blocks, laneMarks, c, w, bridge ? 5.5 * Math.max(1, layer) + 1.0 : 0, tunnel);
-          if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer), surfaced: true });
         } else {
           lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
           if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
@@ -483,23 +542,30 @@ const Scene = (() => {
     // el tablero (Norma 3.1-IC), más el canto del tablero (~1 m) -> base a 5,5 m, cara superior
     // a ~6,5 m por nivel de "layer". Pilares de hormigón cada ~28 m, como en un viaducto real
     // de tablero continuo de vigas, no en cada rotonda o enlace (esos ya no llevan bridge=yes).
+    // Viaductos de ferrocarril y de carreteras menores (las autovías/nacionales ya se
+    // resuelven dentro de roadDeck): mismo terraplén real de acceso en rampa, nunca un salto
+    // en el aire, con el tablero y los pilares solo en el tramo ya a su altura final.
     for (const e of elevated) {
-      const base = 5.5 * e.layer, top = base + 1.0;
-      for (let i = 1; i < e.line.length; i++) {
-        const a = e.line[i - 1], b = e.line[i];
-        const dx = (b[0] - a[0]) * MX, dy = (b[1] - a[1]) * MY, len = Math.hypot(dx, dy);
-        if (!len) continue;
-        const ux = dx / len, uy = dy / len, nx = -uy * e.w / 2, ny = ux * e.w / 2;
-        const ring = [move(a, nx, ny), move(b, nx, ny), move(b, -nx, -ny), move(a, -nx, -ny)];
-        // La losa estructural siempre se dibuja (hormigón); el firme/rayas de encima solo los
-        // pone roadDeck para las vías ya pasadas a 3D (e.surfaced). Para el ferrocarril (que no
-        // pasa por roadDeck) se deja también el borde claro de antes, a modo de balasto/andén.
-        blocks.push(f('Polygon', [[...ring, ring[0]]], { base, top, color: '#9aa0a8', small: false }));
-        if (!e.surfaced) blocks.push(f('Polygon', [[...ring, ring[0]]], { base: top, top: top + 0.15, color: '#d9d5cc', small: false }));
+      const clearance = 5.5 * e.layer, deckTop = clearance + 1.0;
+      const rampLen = Math.min(140, Math.max(20, deckTop / 0.05));
+      const { segs, total } = split(e.line, 6);
+      const center = [];
+      for (const seg of segs) {
+        const sMid = (seg.s0 + seg.s1) / 2, d = Math.min(sMid, total - sMid);
+        if (d >= rampLen) {
+          ribbonQuad(blocks, seg.a, seg.b, e.w, clearance, deckTop, '#9aa0a8');
+          ribbonQuad(blocks, seg.a, seg.b, e.w, deckTop, deckTop + 0.15, '#d9d5cc');
+          center.push(seg.a, seg.b);
+        } else {
+          const h = Math.max(0.3, d / rampLen * deckTop);
+          ribbonQuad(blocks, seg.a, seg.b, e.w + 4, 0, h, '#9a9480');
+          ribbonQuad(blocks, seg.a, seg.b, e.w, 0, h + 0.15, '#d9d5cc');
+        }
       }
-      if (base < 2) continue; // pasarela peatonal baja: sin pilares de viaducto
-      const pierR = Math.max(0.9, Math.min(1.8, e.w * 0.08));
-      walk(e.line, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: base, color: '#8a8f96', small: false })));
+      if (center.length > 1 && clearance >= 2) { // pasarela peatonal baja: sin pilares de viaducto
+        const pierR = Math.max(0.9, Math.min(1.8, e.w * 0.08));
+        walkS(center, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: clearance, color: '#8a8f96', small: false })));
+      }
     }
     ground.sort((a, b) => a.properties.order - b.properties.order);
     // Los volúmenes fuera del límite quedarían bajo las nubes: no se generan.
