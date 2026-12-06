@@ -236,6 +236,16 @@ const Scene = (() => {
       const laneLine = offsetLine(centerLine, -w / 2 + k * (w / nLanes));
       walk(laneLine, 9, (p, ux, uy) => { lanes.n++; blocks.push(f('Polygon', [dashRect(p, ux, uy, 3, 0.22)], { base: base + 0.1, top: base + 0.13, color: '#f2efe4', small: true })); });
     }
+    // Farolas del propio tablero: en un viaducto de verdad lighting() no sirve (coloca las luces
+    // a ras de suelo, planas, y en un puente flotarían bajo o sobre el tablero), así que aquí se
+    // modelan como volúmenes a la altura real del tablero, igual que las barandillas/carriles.
+    if (deckH) {
+      const edge = offsetLine(centerLine, w / 2 + 0.6);
+      walk(edge, 40, (p) => {
+        blocks.push(f('Polygon', [circle(p, 0.18, 6)], { base, top: base + 4.2, color: '#6b7079', small: true }));
+        blocks.push(f('Polygon', [circle(p, 0.4, 6)], { base: base + 4.2, top: base + 4.5, color: '#fff0c8', small: true }));
+      });
+    }
   }
 
   // Balizamiento y marcas de espera, deducidos de la geometría de pistas y rodaduras.
@@ -465,7 +475,12 @@ const Scene = (() => {
         if (c.length > 1) bridges.push(c);
       } else if (t.highway) {
         const major = /^(motorway|trunk|primary)/.test(t.highway);
-        if (major) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
+        // El tráfico simulado y el alumbrado "plano" de lighting() van siempre a nivel del
+        // suelo: en un viaducto real quedarían flotando bajo o sobre el tablero, igual que
+        // antes pasaba con el propio tablero. roadDeck ya pone sus propias farolas a la altura
+        // correcta del tablero (ver más abajo), así que un tramo elevado no se apunta aquí.
+        if (major && !(t.bridge && t.bridge !== 'no')) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
+        else if (major && t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' }));
         // Si OpenStreetMap trae el número de carriles reales, se usa eso (carril de 3,5 m +
         // arcén) en vez de adivinar solo por el tipo de vía.
         const byClass = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9 }[t.highway.replace('_link', '')] || 6;
