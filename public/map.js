@@ -197,6 +197,7 @@ const Scene = (() => {
     // es sólido y anclado al suelo en todo su recorrido hasta enlazar con el tablero elevado.
     const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
     const leftE = offsetLine(pts, w / 2 + 2), rightE = offsetLine(pts, -(w / 2 + 2));
+    const leftP = offsetLine(pts, w / 2 - 0.15), rightP = offsetLine(pts, -(w / 2 - 0.15));
     const center = [];
     for (let i = 1; i < pts.length; i++) {
       const mid = (s[i - 1] + s[i]) / 2, d = Math.min(mid, total - mid);
@@ -205,6 +206,10 @@ const Scene = (() => {
         // los pilares, que era lo que antes parecía un "puente pintado" sin masa de verdad).
         quad(leftW, rightW, i, deckH - 0.8, deckH - 0.05, '#7d8089', false);
         quad(leftW, rightW, i, deckH, deckH + 0.12, color, true);
+        // Pretil de hormigón en ambos bordes del tablero: sin él, un viaducto real no se lee
+        // como tal a simple vista (parece solo una carretera ancha más alta).
+        quad(leftP, leftW, i, deckH + 0.1, deckH + 1.15, '#c7c3b8', false);
+        quad(rightW, rightP, i, deckH + 0.1, deckH + 1.15, '#c7c3b8', false);
         center.push(pts[i - 1], pts[i]);
       } else {
         const h = Math.max(0.3, d / rampLen * deckH);
