@@ -193,6 +193,24 @@ const Scene = (() => {
       for (let i = 1; i < pts.length; i++) quad(leftW, rightW, i, 0, 0.12, color, true);
       return { centerLine: pts, flatTotal: total };
     }
+    if (deckH < 0) {
+      // Túnel en trinchera real: la calzada baja de verdad por debajo del terreno (no solo
+      // cambia de color sobre el mismo plano), con muros de contención visibles a los lados,
+      // como una autovía real en desmonte — nunca atraviesa el aeródromo por la superficie.
+      const depth = -deckH;
+      const rampLen = Math.min(140, Math.max(20, depth / 0.05));
+      const leftM = offsetLine(pts, w / 2 + 0.2), rightM = offsetLine(pts, -(w / 2 + 0.2));
+      const center = [];
+      for (let i = 1; i < pts.length; i++) {
+        const mid = (s[i - 1] + s[i]) / 2, d = Math.min(mid, total - mid);
+        const h = d >= rampLen ? depth : Math.max(0.3, d / rampLen * depth);
+        quad(leftW, rightW, i, -h, -h + 0.12, color, true);
+        quad(leftW, leftM, i, -h, 0, '#9a9480', false);
+        quad(rightM, rightW, i, -h, 0, '#9a9480', false);
+        if (d >= rampLen) center.push(pts[i - 1], pts[i]);
+      }
+      return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen };
+    }
     // Pendiente real de acceso (~5%, típica de autovía): nunca un salto en el aire, el terraplén
     // es sólido y anclado al suelo en todo su recorrido hasta enlazar con el tablero elevado.
     const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
@@ -228,10 +246,10 @@ const Scene = (() => {
   // puente quedaba "pintado" encima de la carretera en vez de empalmar con ella de verdad).
   // `lanes` es un contador compartido {n} para no disparar la geometría (ni el tiempo de
   // carga) en toda la red de autovías del área.
-  function roadDeck(blocks, lanes, line, w, deckH, tunnel) {
+  function roadDeck(blocks, lanes, line, w, deckH, tunnel, lights) {
     const asphalt = tunnel ? '#26282c' : '#3a3d42';
     const { centerLine, flatTotal } = roadStrip(blocks, line, w, deckH, asphalt, '#9a9480');
-    if (deckH && centerLine) {
+    if (deckH > 0 && centerLine) {
       const pierR = Math.max(0.9, Math.min(1.8, w * 0.08));
       walkS(centerLine, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: deckH - 0.8, color: '#8a8f96', small: false })));
     }
@@ -246,12 +264,15 @@ const Scene = (() => {
     }
     // Farolas del propio tablero: en un viaducto de verdad lighting() no sirve (coloca las luces
     // a ras de suelo, planas, y en un puente flotarían bajo o sobre el tablero), así que aquí se
-    // modelan como volúmenes a la altura real del tablero, igual que las barandillas/carriles.
-    if (deckH) {
+    // modelan como volúmenes a la altura real del tablero, igual que las barandillas/carriles. Se
+    // añade también el punto de luz correspondiente para que se encienda de verdad por la noche,
+    // como el resto del alumbrado (antes era un volumen siempre iluminado, día y noche).
+    if (deckH > 0) {
       const edge = offsetLine(centerLine, w / 2 + 0.6);
       walk(edge, 40, (p) => {
         blocks.push(f('Polygon', [circle(p, 0.18, 6)], { base, top: base + 4.2, color: '#6b7079', small: true }));
         blocks.push(f('Polygon', [circle(p, 0.4, 6)], { base: base + 4.2, top: base + 4.5, color: '#fff0c8', small: true }));
+        lights?.push(f('Point', p, { c: '#ffe3a1', k: 'lamp', small: true }));
       });
     }
   }
@@ -508,7 +529,10 @@ const Scene = (() => {
           // roadDeck ya resuelve el terraplén de acceso y los pilares del tramo central
           // internamente (con rampa real, nunca un salto en el aire): no hace falta además
           // apuntarla en `elevated`, que dibujaba un tablero plano a altura constante.
-          roadDeck(blocks, laneMarks, c, w, bridge ? 5.5 * Math.max(1, layer) + 1.0 : 0, tunnel);
+          // Un túnel real baja la calzada por debajo del terreno en vez de solo oscurecerla:
+          // así una vía como la M-11 nunca parece cruzar el aeródromo por la superficie.
+          const deckH = bridge ? 5.5 * Math.max(1, layer) + 1.0 : tunnel ? -(4 + Math.max(0, -layer) * 2) : 0;
+          roadDeck(blocks, laneMarks, c, w, deckH, tunnel, lights);
         } else {
           lines.push(f('LineString', c, { kind: 'road', w, tunnel }));
           if (bridge) elevated.push({ line: c, w, layer: Math.max(1, layer) });
