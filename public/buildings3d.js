@@ -109,6 +109,45 @@ const Buildings3D = (() => {
     return new Float32Array(v);
   }
 
+  // Antena/mástil de telecomunicaciones (dentro o fuera del recinto): fuste metálico fino,
+  // paneles de antena en cruz a dos alturas y baliza roja de obstáculo en la punta, como
+  // exige el aviso aeronáutico real en cualquier estructura alta cerca de un aeródromo.
+  function mast(h) {
+    const v = [];
+    const tri = (a, b, c, m) => {
+      const u = b.map((n, i) => n - a[i]), w = c.map((n, i) => n - a[i]);
+      let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const l = Math.hypot(...n) || 1;
+      for (const p of [a, b, c]) v.push(...p, n[0] / l, n[1] / l, n[2] / l, m);
+    };
+    const quad = (a, b, c, d, m) => { tri(a, b, c, m); tri(a, c, d, m); };
+    const tube = (sections, m, N = 8) => {
+      const at = ([z, r], i) => [Math.cos(i / N * 2 * Math.PI) * r, Math.sin(i / N * 2 * Math.PI) * r, z];
+      for (let s = 1; s < sections.length; s++)
+        for (let i = 0; i < N; i++) quad(at(sections[s - 1], i), at(sections[s - 1], i + 1), at(sections[s], i + 1), at(sections[s], i), m);
+    };
+    const cap = (z, r, m, N = 8, up = true) => {
+      const center = [0, 0, z];
+      for (let i = 0; i < N; i++) {
+        const a = [Math.cos(i / N * 2 * Math.PI) * r, Math.sin(i / N * 2 * Math.PI) * r, z];
+        const b = [Math.cos((i + 1) / N * 2 * Math.PI) * r, Math.sin((i + 1) / N * 2 * Math.PI) * r, z];
+        up ? tri(center, a, b, m) : tri(center, b, a, m);
+      }
+    };
+    const panel = (z, len, rotDeg) => {
+      const r = rotDeg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), hw = len / 2, hwd = 0.08;
+      const pt = (x, y, zz) => [x * c - y * s, x * s + y * c, zz];
+      quad(pt(-hw, -hwd, z - 0.9), pt(hw, -hwd, z - 0.9), pt(hw, hwd, z + 0.9), pt(-hw, hwd, z + 0.9), CORE);
+    };
+    tube([[0, 0.45], [h * 0.92, 0.16]], METAL, 8);
+    cap(0, 0.45, METAL, 8, false);
+    panel(h * 0.55, 2.2, 0); panel(h * 0.55, 2.2, 90);
+    panel(h * 0.78, 1.6, 45); panel(h * 0.78, 1.6, 135);
+    tube([[h * 0.92, 0.16], [h, 0.28]], BEACON, 8);
+    cap(h, 0.28, BEACON, 8, true);
+    return new Float32Array(v);
+  }
+
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const mul = (a, b) => {
     const o = new Float64Array(16);
@@ -118,7 +157,7 @@ const Buildings3D = (() => {
 
   let list = [];
   let night = 0;
-  const MESHES = { tower, hangar: (w, d, eave, ridge) => hangar(w, d, eave, ridge) };
+  const MESHES = { tower, hangar: (w, d, eave, ridge) => hangar(w, d, eave, ridge), mast };
   let program, loc, cache = new Map();
   const layer = {
     id: 'buildings3d', type: 'custom', renderingMode: '3d',
@@ -159,10 +198,11 @@ const Buildings3D = (() => {
         // Clave de caché: para piezas únicas (torre) basta el tipo; para piezas con tamaño
         // real propio (naves/hangares, cada una del tamaño de su contorno real de OSM) hay
         // que incluir las dimensiones redondeadas al metro.
-        const key = p.kind === 'tower' ? 'tower' : `${p.kind}:${Math.round(p.w)}:${Math.round(p.d)}:${Math.round(p.eave)}:${Math.round(p.ridge)}`;
+        const key = p.kind === 'tower' ? 'tower' : p.kind === 'mast' ? `mast:${Math.round(p.h)}`
+          : `${p.kind}:${Math.round(p.w)}:${Math.round(p.d)}:${Math.round(p.eave)}:${Math.round(p.ridge)}`;
         let m = cache.get(key);
         if (!m) {
-          const data = p.kind === 'tower' ? MESHES.tower() : MESHES[p.kind](p.w, p.d, p.eave, p.ridge);
+          const data = p.kind === 'tower' ? MESHES.tower() : p.kind === 'mast' ? MESHES.mast(p.h) : MESHES[p.kind](p.w, p.d, p.eave, p.ridge);
           m = { buffer: gl.createBuffer(), count: data.length / 7 };
           gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
           cache.set(key, m);

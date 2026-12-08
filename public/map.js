@@ -466,6 +466,11 @@ const Scene = (() => {
       if (e.type === 'node') {
         const at = [e.lon, e.lat];
         if (['gate', 'parking_position'].includes(t.aeroway) && t.ref) gates.push(f('Point', at, { ref: t.ref }));
+        // Antenas/mástiles de telecomunicaciones reales (radar, VOR, torres de telefonía...),
+        // tanto dentro como fuera del recinto: mismo sistema en 3D real que la torre y los
+        // hangares, con su baliza roja de obstáculo en la punta.
+        else if (t.man_made === 'mast' || t.man_made === 'communications_tower' || t.man_made === 'antenna' || t.tower === 'communication')
+          towers.push({ kind: 'mast', lon: at[0], lat: at[1], h: parseFloat(t.height) || (t.man_made === 'communications_tower' ? 25 : 35) });
         continue;
       }
       if (e.type === 'relation') {
