@@ -435,9 +435,11 @@ const Scene = (() => {
         return;
       }
       
-      const kind = t.aeroway === 'apron' ? 'apron' : t.natural === 'water' ? 'water' : t.amenity === 'parking' ? 'parking'
+      const kind = t.aeroway === 'apron' ? 'apron'
+        : t.natural === 'water' || t.landuse === 'reservoir' || t.leisure === 'swimming_pool' || ['pond', 'lake', 'basin'].includes(t.water) ? 'water'
+        : t.amenity === 'parking' ? 'parking'
         : t.natural === 'wood' || t.landuse === 'forest' || t.leisure === 'park' ? 'wood'
-        : t.landuse === 'grass' || t.aeroway === 'aerodrome' ? (t.aeroway ? 'field' : 'grass')
+        : t.landuse === 'grass' || t.landuse === 'meadow' || t.leisure === 'golf_course' || t.aeroway === 'aerodrome' ? (t.aeroway ? 'field' : 'grass')
         : ['residential', 'industrial', 'commercial'].includes(t.landuse) ? 'urban' : null;
       if (!kind) return;
       ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'apron', 'water'].indexOf(kind) }));
@@ -548,6 +550,11 @@ const Scene = (() => {
         const bridge = t.bridge && t.bridge !== 'no';
         lines.push(f('LineString', c, { kind: 'rail', w: 4, tunnel }));
         if (bridge) elevated.push({ line: c, w: 4, layer: Math.max(1, layer) });
+      } else if (t.waterway && !closed) {
+        // Ríos y arroyos reales (p. ej. el Jarama, al este del aeródromo) como cinta de agua
+        // con el ancho real de OpenStreetMap cuando lo trae, o uno típico por tipo de cauce.
+        const w = parseFloat(t.width) || { river: 14, canal: 10, stream: 2.5, drain: 1.5, ditch: 1 }[t.waterway] || 3;
+        lines.push(f('LineString', c, { kind: 'river', w }));
       } else if (closed) area([c], t, e.id);
     }
 
@@ -636,6 +643,9 @@ const Scene = (() => {
     add('joint', 'line', 'lines', { 'line-color': '#bba888', 'line-width': 0.7 }, { filter: ['==', ['get', 'kind'], 'joint'], minzoom: 15 });
     add('stand', 'line', 'lines', { 'line-color': '#f2c230', 'line-width': metres() }, { filter: ['==', ['get', 'kind'], 'stand'], minzoom: 14 });
     add('foot', 'line', 'lines', { 'line-color': '#4a4540', 'line-opacity': 0.35, 'line-width': metres(3) }, only('foot'));
+    // Ríos/arroyos reales: doble trazo, como una lámina de agua con una orilla algo más clara.
+    add('river-edge', 'line', 'lines', { 'line-color': '#5a9aa3', 'line-width': metres(2) }, only('river'));
+    add('river', 'line', 'lines', { 'line-color': '#3f7d87', 'line-width': metres() }, only('river'));
     add('marks', 'fill', 'marks', { 'fill-color': ['coalesce', ['get', 'color'], '#f5f3ea'] });
     // Contorno a tinta en la base de cada edificio, a juego con el trazo de la ilustración del suelo.
     add('block-outline', 'line', 'blocks', { 'line-color': '#2a2824', 'line-width': 1, 'line-opacity': 0.55 });
@@ -648,7 +658,7 @@ const Scene = (() => {
       tiles: [location.origin + '/ortho/{z}/{x}/{y}.webp'],
       attribution: 'Ortofoto PNOA (modificada) CC BY 4.0 <a href="https://www.scne.es">scne.es</a>' });
     map.addLayer({ id: 'ortho', type: 'raster', source: 'ortho' }, 'ground');
-    for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'foot'])
+    for (const id of ['ground', 'road-edge', 'road', 'rail', 'taxi-edge', 'taxi', 'taxi-sides', 'runway-edge', 'runway', 'joint', 'foot', 'river-edge', 'river'])
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
     // Sobre la ilustración van las pintadas nítidas: ejes amarillos, puestos y marcas de pista.
     // Los coches ya salen en la foto.
