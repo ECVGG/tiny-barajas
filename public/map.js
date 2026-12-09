@@ -385,6 +385,7 @@ const Scene = (() => {
         const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
         const hangar = t.aeroway === 'hangar' || t.building === 'hangar';
         const h = parseFloat(t.height) || t['building:levels'] * 3.5 || (terminal ? 20 : hangar ? 18 : 6 + hash(id) * 5);
+        const wall = colour(t['building:colour']) || '#e3d9c8';
         if (terminal) { // zócalo, franja acristalada, cubierta y detalles
           const t4 = /T4/.test(t.name || '') || (poly[0][0][0] < -3.585 && poly[0][0][1] > 40.485);
           block(poly, 0, 4, '#aaa59b'); block(poly, 4, h - 4, '#4f93bd'); block(poly, h - 4, h - 3, '#f4efe4'); block(poly, h - 3, h, t4 ? '#d9a441' : '#ece6da');
@@ -407,6 +408,17 @@ const Scene = (() => {
             blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
           });
           small = false;
+        } else if ((t.building === 'warehouse' || t.building === 'industrial') && areaM2(poly[0]) > 300) {
+          // Nave industrial real: cubierta en diente de sierra (luz norte), tiras paralelas
+          // alternando dos alturas a lo largo del eje más largo del polígono real de OSM, en
+          // vez de una cubierta plana uniforme.
+          block(poly, 0, h, wall);
+          block(poly, h, h + 0.3, '#9aa0a6'); blocks.at(-1).properties.roof = true; // base, por si el diente no encaja en una nave no rectangular
+          const box2 = obb(poly[0]), span = Math.max(4, box2.w - 2);
+          grid(poly, span, 4.2, (rect, i, j) => {
+            const up = j % 2 === 0;
+            blocks.push(f('Polygon', [rect(0, 0, span, 4.2)], { base: h, top: h + (up ? 2.4 : 0.5), color: up ? '#cfd3d6' : '#9aa0a6', small: true, roof: true }));
+          });
         } else if (hangar) {
           // Nave real (cubierta en arco a dos aguas sobre el ancho, puerta grande en la
           // cabecera): se modeló primero en Blender a partir del mismo rectángulo orientado
@@ -416,7 +428,6 @@ const Scene = (() => {
           towers.push({ kind: 'hangar', lon: box.center[0], lat: box.center[1], w: box.w, d: box.d, heading: box.heading, eave: h * 0.62, ridge: h * 1.12 });
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
-          const wall = colour(t['building:colour']) || '#e3d9c8';
           if (h > 8) // franjas de ventanas por planta
             for (let z = 0; z < h; z += 3.5) { block(poly, z, Math.min(h, z + 1.8), wall); if (z + 1.8 < h) block(poly, z + 1.8, Math.min(h, z + 3.5), '#6f8798'); }
           else block(poly, 0, h, wall);
@@ -449,6 +460,8 @@ const Scene = (() => {
       if (kind === 'wood') wooded.push(poly);
       if (kind === 'grass') grassy.push(poly); // césped suelto: unos pocos árboles dispersos, no un bosque
       if (kind === 'apron') aprons.push(poly[0]);
+      // Valla perimetral real del recinto: el límite del propio polígono del aeródromo.
+      if (t.aeroway === 'aerodrome') lines.push(f('LineString', poly[0], { kind: 'fence', w: 0.3 }));
       if (kind === 'apron') grid(poly, 25, 25, (rect) => {
         const r = rect(0, 0, 25, 25);
         lines.push(f('LineString', [r[3], r[0], r[1]], { kind: 'joint', w: 0.4 }));
@@ -574,6 +587,20 @@ const Scene = (() => {
         // con el ancho real de OpenStreetMap cuando lo trae, o uno típico por tipo de cauce.
         const w = parseFloat(t.width) || { river: 14, canal: 10, stream: 2.5, drain: 1.5, ditch: 1 }[t.waterway] || 3;
         lines.push(f('LineString', c, { kind: 'river', w }));
+      } else if (t.natural === 'tree_row' && !closed) {
+        // Hilera de árboles real (alineación de bordillo, mediana de autovía, paseo...): un
+        // árbol cada pocos metros a lo largo de la línea, no un bosque en bloque.
+        small = true;
+        walk(c, 6, (p) => {
+          const r = 2 + hash(p[0] * 9000 + p[1] * 9000) * 1.4;
+          const crown = Array.from({ length: 7 }, (_, i) => move(p, Math.cos(i * Math.PI / 3) * r, Math.sin(i * Math.PI / 3) * r));
+          crown[6] = crown[0];
+          block([crown], 0, r * 2, hash(p[0] + p[1]) > 0.5 ? '#4f8f46' : '#639f4d');
+        });
+      } else if (t.barrier === 'hedge' && !closed) {
+        lines.push(f('LineString', c, { kind: 'hedge', w: 1.2 }));
+      } else if ((t.barrier === 'fence' || t.barrier === 'wall') && !closed) {
+        lines.push(f('LineString', c, { kind: 'fence', w: 0.3 }));
       } else if (closed) area([c], t, e.id);
     }
 
@@ -665,6 +692,9 @@ const Scene = (() => {
     // Ríos/arroyos reales: doble trazo, como una lámina de agua con una orilla algo más clara.
     add('river-edge', 'line', 'lines', { 'line-color': '#5a9aa3', 'line-width': metres(2) }, only('river'));
     add('river', 'line', 'lines', { 'line-color': '#3f7d87', 'line-width': metres() }, only('river'));
+    add('hedge', 'line', 'lines', { 'line-color': '#4f8f46', 'line-width': metres() }, only('hedge'));
+    // Valla perimetral: trazo discontinuo fino, visible solo a partir de cierto zoom.
+    add('fence', 'line', 'lines', { 'line-color': '#9a9480', 'line-width': metres(), 'line-dasharray': [3, 2] }, { ...only('fence'), minzoom: 13 });
     add('marks', 'fill', 'marks', { 'fill-color': ['coalesce', ['get', 'color'], '#f5f3ea'] });
     // Contorno a tinta en la base de cada edificio, a juego con el trazo de la ilustración del suelo.
     add('block-outline', 'line', 'blocks', { 'line-color': '#2a2824', 'line-width': 1, 'line-opacity': 0.55 });
