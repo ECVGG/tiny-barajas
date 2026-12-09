@@ -384,7 +384,8 @@ const Scene = (() => {
         if (parts.length && detailed(poly[0])) return;
         const terminal = t.aeroway === 'terminal' || t.building === 'terminal';
         const hangar = t.aeroway === 'hangar' || t.building === 'hangar';
-        const h = parseFloat(t.height) || t['building:levels'] * 3.5 || (terminal ? 20 : hangar ? 18 : 6 + hash(id) * 5);
+        const garage = t.building === 'parking' || t.parking === 'multi-storey' || t.parking === 'garage';
+        const h = parseFloat(t.height) || t['building:levels'] * 3.5 || (terminal ? 20 : hangar ? 18 : garage ? 13.5 : 6 + hash(id) * 5);
         const wall = colour(t['building:colour']) || '#e3d9c8';
         if (terminal) { // zócalo, franja acristalada, cubierta y detalles
           const t4 = /T4/.test(t.name || '') || (poly[0][0][0] < -3.585 && poly[0][0][1] > 40.485);
@@ -408,6 +409,16 @@ const Scene = (() => {
             blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
           });
           small = false;
+        } else if (garage) {
+          // Aparcamiento en altura real (P1, P2, Low Cost...): estructura de varias plantas
+          // de losa vista, no una superficie plana como un parking al aire libre.
+          const levels = Math.max(2, Math.round(parseFloat(t['building:levels']) || h / 3));
+          const lvlH = h / levels;
+          for (let lv = 0; lv < levels; lv++) {
+            block(poly, lv * lvlH, lv * lvlH + lvlH - 0.4, '#babfc4');
+            block(poly, lv * lvlH + lvlH - 0.4, lv * lvlH + lvlH, '#8f9398');
+          }
+          blocks.at(-1).properties.roof = true;
         } else if ((t.building === 'warehouse' || t.building === 'industrial') && areaM2(poly[0]) > 300) {
           // Nave industrial real: cubierta en diente de sierra (luz norte), tiras paralelas
           // alternando dos alturas a lo largo del eje más largo del polígono real de OSM, en
@@ -461,7 +472,12 @@ const Scene = (() => {
       if (kind === 'grass') grassy.push(poly); // césped suelto: unos pocos árboles dispersos, no un bosque
       if (kind === 'apron') aprons.push(poly[0]);
       // Valla perimetral real del recinto: el límite del propio polígono del aeródromo.
-      if (t.aeroway === 'aerodrome') lines.push(f('LineString', poly[0], { kind: 'fence', w: 0.3 }));
+      if (t.aeroway === 'aerodrome') {
+        // Doble valla real de seguridad aeroportuaria: perimetral exterior + franja de
+        // servicio y segunda línea interior, no una sola alambrada suelta.
+        lines.push(f('LineString', poly[0], { kind: 'fence', w: 0.3 }));
+        lines.push(f('LineString', offsetLine(poly[0], -4), { kind: 'fence', w: 0.2 }));
+      }
       if (kind === 'apron') grid(poly, 25, 25, (rect) => {
         const r = rect(0, 0, 25, 25);
         lines.push(f('LineString', [r[3], r[0], r[1]], { kind: 'joint', w: 0.4 }));
@@ -505,6 +521,13 @@ const Scene = (() => {
         // hangares, con su baliza roja de obstáculo en la punta.
         else if (t.man_made === 'mast' || t.man_made === 'communications_tower' || t.man_made === 'antenna' || t.tower === 'communication')
           towers.push({ kind: 'mast', lon: at[0], lat: at[1], h: parseFloat(t.height) || (t.man_made === 'communications_tower' ? 25 : 35) });
+        // Torres de vigilancia/control de accesos reales en los puntos de entrada al recinto.
+        else if (t.man_made === 'tower' && /observation|watch|guard/i.test(`${t['tower:type']} ${t.surveillance}`)) {
+          const h2 = parseFloat(t.height) || 8;
+          blocks.push(f('Polygon', [circle(at, 0.5, 6)], { base: 0, top: h2 - 2.2, color: '#8a8f96', small: true }));
+          blocks.push(f('Polygon', [circle(at, 1.7, 4)], { base: h2 - 2.2, top: h2, color: '#4f5258', small: true }));
+          blocks.push(f('Polygon', [circle(at, 1.75, 4)], { base: h2 - 0.3, top: h2, color: '#cfd3d6', small: true }));
+        }
         continue;
       }
       if (e.type === 'relation') {
