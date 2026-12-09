@@ -435,14 +435,17 @@ const Scene = (() => {
         return;
       }
       
+      const solar = (t.power === 'generator' && (t.generator_source === 'solar' || t['generator:source'] === 'solar' || t['generator:method'] === 'photovoltaic'))
+        || (t.landuse === 'industrial' && (t['plant:source'] === 'solar' || t.plant_source === 'solar')) || t.power === 'plant' && (t['plant:source'] === 'solar');
       const kind = t.aeroway === 'apron' ? 'apron'
         : t.natural === 'water' || t.landuse === 'reservoir' || t.leisure === 'swimming_pool' || ['pond', 'lake', 'basin'].includes(t.water) ? 'water'
         : t.amenity === 'parking' ? 'parking'
+        : solar ? 'solar'
         : t.natural === 'wood' || t.landuse === 'forest' || t.leisure === 'park' ? 'wood'
         : t.landuse === 'grass' || t.landuse === 'meadow' || t.leisure === 'golf_course' || t.aeroway === 'aerodrome' ? (t.aeroway ? 'field' : 'grass')
         : ['residential', 'industrial', 'commercial'].includes(t.landuse) ? 'urban' : null;
       if (!kind) return;
-      ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'apron', 'water'].indexOf(kind) }));
+      ground.push(f('Polygon', poly, { kind, order: ['field', 'urban', 'grass', 'wood', 'parking', 'solar', 'apron', 'water'].indexOf(kind) }));
       if (kind === 'wood') wooded.push(poly);
       if (kind === 'grass') grassy.push(poly); // césped suelto: unos pocos árboles dispersos, no un bosque
       if (kind === 'apron') aprons.push(poly[0]);
@@ -453,13 +456,29 @@ const Scene = (() => {
       // Las bandas de fila/pasillo alineadas a una sola dirección global quedaban torcidas
       // en una plaza curva (el remolino que se veía): mejor un reparto disperso y con menos
       // densidad, que no crea ningún patrón repetido vistoso a distancia.
-      if (kind === 'parking') grid(poly, 5, 9, (rect, i, j) => {
-        if (cars >= 5000 || hash(i * 13 + j * 71 + id) < 0.3 || !within(rect(0, 0, 0, 0)[0])) return;
-        cars++;
-        small = true;
-        const color = ['#e8e8e8', '#b8bec6', '#3a3f47', '#b03a2e', '#2e5d9f'][Math.floor(hash(cars) * 5)];
-        block([rect(1.6, 1.5, 3.4, 6)], 0.3, 1.2, color); block([rect(1.7, 2.7, 3.3, 4.8)], 1.2, 1.9, '#56626e');
-        for (const b of blocks.slice(-2)) b.properties.car = true;
+      if (kind === 'parking') {
+        grid(poly, 5, 9, (rect, i, j) => {
+          if (cars >= 5000 || hash(i * 13 + j * 71 + id) < 0.3 || !within(rect(0, 0, 0, 0)[0])) return;
+          cars++;
+          small = true;
+          const color = ['#e8e8e8', '#b8bec6', '#3a3f47', '#b03a2e', '#2e5d9f'][Math.floor(hash(cars) * 5)];
+          block([rect(1.6, 1.5, 3.4, 6)], 0.3, 1.2, color); block([rect(1.7, 2.7, 3.3, 4.8)], 1.2, 1.9, '#56626e');
+          for (const b of blocks.slice(-2)) b.properties.car = true;
+        });
+        // Farolas de aparcamiento: un poste alto con cabeza de foco cada ~25 m por el
+        // perímetro, como en cualquier parking real de aeropuerto.
+        walk(poly[0], 25, (p) => {
+          blocks.push(f('Polygon', [circle(p, 0.22, 6)], { base: 0, top: 9, color: '#5d6068', small: true }));
+          blocks.push(f('Polygon', [circle(p, 0.9, 4)], { base: 9, top: 9.3, color: '#2e2f33', small: true }));
+          lights.push(f('Point', p, { c: '#eaf0ff', k: 'lamp', small: true }));
+        });
+      }
+      // Huerta solar: filas de paneles reales, inclinados hacia el sur (como se instalan de
+      // verdad), sobre una explanada de grava en vez de césped.
+      if (kind === 'solar') grid(poly, 3, 6, (rect, i, j) => {
+        const r = rect(0.3, 0.6, 2.4, 4.8);
+        blocks.push(f('Polygon', [r], { base: 0.6, top: 0.65, color: '#18233a', small: true }));
+        blocks.push(f('Polygon', [[r[0], r[1], r[2], r[0]]], { base: 0.65, top: 2.1, color: '#1d3a63', small: true }));
       });
     }
 
@@ -628,7 +647,7 @@ const Scene = (() => {
     else for (const id of ['ground', 'lines', 'marks', 'blocks', 'lights']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
     const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
-    add('ground', 'fill', 'ground', { 'fill-color': ['match', ['get', 'kind'], 'field', '#8fae58', 'urban', '#d9cbb0', 'grass', '#86b455', 'wood', '#6c9c4b', 'parking', '#8e9096', 'apron', '#d6c3a4', 'water', '#3f7d87', '#8fae58'] });
+    add('ground', 'fill', 'ground', { 'fill-color': ['match', ['get', 'kind'], 'field', '#8fae58', 'urban', '#d9cbb0', 'grass', '#86b455', 'wood', '#6c9c4b', 'parking', '#8e9096', 'solar', '#b8b2a4', 'apron', '#d6c3a4', 'water', '#3f7d87', '#8fae58'] });
     // En túnel se ve más tenue, como si estuviera cubierta (no se excava el terreno encima).
     const tunnelFade = ['case', ['==', ['get', 'tunnel'], true], 0.35, 1];
     add('road-edge', 'line', 'lines', { 'line-color': '#eee7d6', 'line-width': metres(3), 'line-opacity': tunnelFade }, only('road'));
