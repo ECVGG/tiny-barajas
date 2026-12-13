@@ -440,10 +440,26 @@ const Scene = (() => {
         } else {
           const roofs = ['#c96f4a', '#d98b5f', '#e6e0d4', '#b9bec4', '#a85c45'];
           if (h > 8) // franjas de ventanas por planta
-            for (let z = 0; z < h; z += 3.5) { block(poly, z, Math.min(h, z + 1.8), wall); if (z + 1.8 < h) block(poly, z + 1.8, Math.min(h, z + 3.5), '#6f8798'); }
+            for (let z = 0; z < h; z += 3.5) { block(poly, z, Math.min(h, z + 1.8), z === 0 && (t.shop || t.amenity || t.building === 'retail' || t.building === 'commercial') ? '#566a79' : wall); if (z + 1.8 < h) block(poly, z + 1.8, Math.min(h, z + 3.5), '#6f8798'); }
           else block(poly, 0, h, wall);
           block(poly, h, h + 1, colour(t['roof:colour']) || roofs[Math.floor(hash(id) * roofs.length)]);
           blocks.at(-1).properties.roof = true;
+          // Tejado a dos aguas aproximado en casas y bajos pequeños: la cubierta sube por escalones hacia la cumbrera.
+          const area = areaM2(poly[0]);
+          if (h <= 9 && area > 40 && area < 450 && !/flat/.test(t['roof:shape'] || '')) {
+            const box = obb(poly[0]);
+            if (area / (box.w * box.d) > 0.85) { // solo en planta casi rectangular; las demás se quedan con cubierta plana
+              const r = box.heading * Math.PI / 180, ux = Math.sin(r), uy = Math.cos(r), vx = -uy, vy = ux;
+              const tile = colour(t['roof:colour']) || roofs[Math.floor(hash(id) * 3)];
+              // Cumbrera a lo largo del lado largo: cada escalón es más estrecho que el anterior.
+              [[1.0, h + 1, h + 1.8], [2.2, h + 1.8, h + 2.5]].forEach(([k, z0, z1], n) => {
+                const hw = box.w / 2 - 0.3, hd = box.d / 2 - k;
+                if (hd < 0.8) return;
+                const ring = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => move(box.center, a * ux + b * vx, a * uy + b * vy));
+                blocks.push(f('Polygon', [[...ring, ring[0]]], { base: z0, top: z1, color: n ? '#a85c45' : tile, small: true, roof: true }));
+              });
+            }
+          }
           // Casetones de instalaciones (climatizadores, lucernarios) en cubiertas de naves
           // de carga/oficinas reales y grandes: no en las casas pequeñas del extrarradio,
           // para no llenar media ciudad de aparatos de aire acondicionado de mentira.

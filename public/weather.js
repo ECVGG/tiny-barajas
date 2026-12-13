@@ -65,7 +65,7 @@ const Weather = (() => {
     const snow = kind === 'snow';
     ctx.strokeStyle = snow ? 'rgba(255,255,255,.85)' : 'rgba(190,210,235,.55)';
     ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
     for (const d of drops) {
       const x = d.x * W, y = d.y * H;
