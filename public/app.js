@@ -1,6 +1,6 @@
 // Tiny Barajas - (c) 2026 ECVGG - MIT
 const $ = (id) => document.getElementById(id);
-const PITCH = 50, BEARING = -28; // cámara inicial (se puede girar con botón derecho / dos dedos)
+const PITCH = 50, BEARING = -28; // cámara fija
 const LAT = 40.4722, LON = -3.5608, DELAY = 6000; // ARP: 40°28'20"N 3°33'39"W
 const M_LAT = 110574, M_LON = 111320 * Math.cos(LAT * Math.PI / 180);
 const AIRLINES = { // nombre, cola, fuselaje, motores (colores aproximados)
@@ -35,7 +35,7 @@ const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', prop
 const map = new maplibregl.Map({
   container: 'map', center: [-3.572, 40.485], zoom: 13.2, pitch: PITCH, bearing: BEARING,
   minZoom: 12.4, maxZoom: 18.5, maxBounds: [[-3.67, 40.41], [-3.47, 40.58]],
-  minPitch: 20, maxPitch: 72, dragRotate: true, pitchWithRotate: true, touchPitch: true,
+  dragRotate: false, pitchWithRotate: false, touchPitch: false,
   antialias: true, pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
   style: {
     version: 8,
@@ -45,7 +45,9 @@ const map = new maplibregl.Map({
   },
   attributionControl: { customAttribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+map.touchZoomRotate.disableRotation();
+map.keyboard.disableRotation();
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
 // Caché del navegador (Cache API): el mapa preparado se pinta al instante y se refresca en segundo plano.
 async function swr(url) {
@@ -330,7 +332,6 @@ function hud(n) {
   $('h-wx').textContent = wxText;
 }
 setInterval(() => { $('h-time').textContent = new Date().toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }) + ' CET'; }, 1000);
-$('reset').onclick = () => { stopTv(); map.easeTo({ pitch: PITCH, bearing: BEARING, duration: 1200 }); };
 
 async function metar() {
   try { const m = (await load('/api/metar'))?.[0];
@@ -357,8 +358,8 @@ let touring = false;
 $('tour').onclick = async () => {
   touring = !touring; $('tour').textContent = touring ? 'Parar recorrido' : 'Recorrido';
   for (let i = 0; touring; i = (i + 1) % POIS.length) {
-    const [lon, lat, zoom, bearing, pitch] = POIS[i];
-    stopTv(); map.flyTo({ center: [lon, lat], zoom, bearing, pitch, duration: 7000, essential: true });
+    const [lon, lat, zoom] = POIS[i];
+    stopTv(); map.flyTo({ center: [lon, lat], zoom, bearing: BEARING, pitch: PITCH, duration: 7000, essential: true });
     await new Promise((r) => map.once('moveend', r));
     await new Promise((r) => setTimeout(r, 2500));
   }
