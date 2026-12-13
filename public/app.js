@@ -283,7 +283,7 @@ function frame() {
   drawn = list.length;
 }
 
-const routes = new Map();
+const routes = new Map(), names = new Map();
 async function showCard() {
   const p = planes.get(selected), card = $('card');
   card.hidden = !p;
@@ -292,16 +292,18 @@ async function showCard() {
     routes.set(p.call, null);
     load('/api/route/' + encodeURIComponent(p.call)).then((d) => {
       const f = d?.response?.flightroute;
-      if (f) routes.set(p.call, `${f.origin.iata_code} → ${f.destination.iata_code}`);
+      if (f) routes.set(p.call, `${f.origin.iata_code} → ${f.destination.iata_code}`), names.set(p.call, `${f.origin.municipality} → ${f.destination.municipality}`);
       showCard();
     }).catch(() => {});
   }
   const lines = [
     AIRLINES[p.call.slice(0, 3)]?.[0] || 'Aerolínea sin identificar',
     'Ruta habitual: ' + (routes.get(p.call) || '—'),
+    names.get(p.call) || '',
     'Modelo: ' + (p.type || '—'), 'Matrícula: ' + (p.reg || '—'),
     'Altitud: ' + (p.alt === 'ground' ? 'en tierra' : p.alt != null ? p.alt + ' ft' : '—'),
     'Velocidad: ' + (p.gs != null ? Math.round(p.gs) + ' kt' : '—'),
+    'Rumbo: ' + Math.round(p.heading) + '° · ' + (p.vr > 300 ? 'subiendo' : p.vr < -300 ? 'descendiendo' : p.alt === 'ground' ? 'en tierra' : 'en crucero') + (p.vr ? ` (${Math.round(p.vr)} ft/min)` : ''),
   ];
   const title = document.createElement('strong');
   title.textContent = p.call || p.hex;
@@ -333,10 +335,22 @@ function hud(n) {
 }
 setInterval(() => { $('h-time').textContent = new Date().toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }) + ' CET'; }, 1000);
 
+// Asfalto mojado: más oscuro y con brillo, y las luces de pista resaltan más.
+function wet(on) {
+  if (!map.getLayer('runway')) return setTimeout(() => wet(on), 2000);
+  wet.base ||= {};
+  for (const [id, dark] of [['runway', '#2e3238'], ['taxi', '#3d4047'], ['road', '#383b41']]) {
+    if (!map.getLayer(id)) continue;
+    wet.base[id] ||= map.getPaintProperty(id, 'line-color');
+    map.setPaintProperty(id, 'line-color', on ? dark : wet.base[id]);
+  }
+  if (map.getLayer('glow')) map.setPaintProperty('glow', 'circle-radius', ['interpolate', ['exponential', 1.6], ['zoom'], 12.4, on ? 2.6 : 1.7, 18, on ? 18 : 10]);
+}
+
 async function metar() {
   try { const m = (await load('/api/metar'))?.[0];
     $('metar').textContent = m?.rawOb || 'Sin datos';
-    if (m) { const w = Weather.parse(m); wxText = `${w.label}${w.temp != null ? ' · ' + Math.round(w.temp) + '°C' : ''}${w.vis != null && w.vis < 9000 ? ' · vis ' + Math.round(w.vis) + ' m' : ''}`; hud(); }
+    if (m) { const w = Weather.parse(m); wxText = `${w.label}${w.temp != null ? ' · ' + Math.round(w.temp) + '°C' : ''}${w.vis != null && w.vis < 9000 ? ' · vis ' + Math.round(w.vis) + ' m' : ''}`; hud(); wet(w.wet); }
     if (typeof m?.wdir === 'number') {
       Eggs.wind(map, m.wdir, m.wspd || 0);
       // Norte (preferente) salvo viento en cola superior a unos 10 kt.
@@ -379,3 +393,18 @@ $('search').onchange = (e) => {
 
 renderCollection(); poll(); metar();
 
+
+// Modo foto: oculta la interfaz y descarga la vista (mapa + efectos del tiempo) como PNG.
+$('photo').onclick = () => {
+  document.body.classList.add('tv');
+  setTimeout(() => {
+    map.once('render', () => {
+      const c = map.getCanvas(), out = document.createElement('canvas');
+      out.width = c.width; out.height = c.height;
+      const g = out.getContext('2d'); g.drawImage(c, 0, 0);
+      const w = document.getElementById('weather'); if (w) g.drawImage(w, 0, 0, out.width, out.height);
+      out.toBlob((b) => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: 'tiny-barajas.png' }); a.click(); if (!tv) document.body.classList.remove('tv'); });
+    });
+    map.triggerRepaint();
+  }, 150);
+};

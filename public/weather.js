@@ -21,7 +21,8 @@ const Weather = (() => {
     else if (cover) label = 'Poco nuboso';
     fog = Math.min(0.75, Math.max(0, (6000 - vis) / 6000) * 0.8 + (k === 'fog' ? 0.1 : 0) + (low ? 0.12 : 0));
     dark = { storm: 0.38, rain: 0.22, snow: 0.16, fog: 0.08, cloud: 0.1 }[k] || (cover === 2 ? 0.03 : 0);
-    Object.assign(state, { kind: k, label, temp: m.temp ?? null, vis, cover });
+    const wet = /RA|DZ|SH|TS/.test(wx);
+    Object.assign(state, { wet, kind: k, label, temp: m.temp ?? null, vis, cover });
     kind = k;
     const n = k === 'storm' ? 700 : k === 'rain' ? 420 : k === 'snow' ? 260 : 0;
     drops = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() }));

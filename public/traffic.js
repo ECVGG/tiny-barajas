@@ -68,7 +68,7 @@ const Traffic = (() => {
           const d = side * (MARGIN + LANE * (i + 0.5));
           const laneLine = offset(line, d), acc = measure(laneLine), len = acc.at(-1);
           if (len < 60) continue;
-          const n = Math.max(1, Math.min(8, Math.round(len / 260)));
+          const n = Math.max(1, Math.min(12, Math.round(len / 170)));
           for (let j = 0; j < n; j++) {
             const [len0, width0, , colours] = pick(), truck = len0 > 7;
             const colour = colours[Math.floor(Math.random() * colours.length)];
