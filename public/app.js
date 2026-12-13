@@ -329,13 +329,13 @@ function collect(p) {
 }
 
 // Panel de métricas en vivo: hora local, tiempo, aviones y salidas/llegadas.
-let wxText = '—';
+let wxText = '—', wxRunway = '';
 function hud(n) {
   const air = [...planes.values()].filter((p) => !p.ground);
   const up = air.filter((p) => p.alt !== 'ground' && p.vr > 300).length, down = air.filter((p) => p.alt !== 'ground' && p.vr < -300).length;
   $('h-air').textContent = `${n ?? air.length} aviones`;
   $('h-flow').textContent = `↑${up} salen · ↓${down} llegan`;
-  $('h-wx').textContent = wxText;
+  $('h-wx').textContent = wxText + (wxRunway ? ' · pistas ' + wxRunway : '');
 }
 setInterval(() => { $('h-time').textContent = new Date().toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }) + ' CET'; }, 1000);
 
@@ -359,6 +359,7 @@ async function metar() {
       Eggs.wind(map, m.wdir, m.wspd || 0);
       // Norte (preferente) salvo viento en cola superior a unos 10 kt.
       const tail = -(m.wspd || 0) * Math.cos((m.wdir - 360) * Math.PI / 180);
+      wxRunway = tail > 10 ? '18L/18R · 14L/14R' : '32L/32R · 36L/36R'; hud();
       $('config').textContent = tail > 10 ? 'Estimada sur: llegan 18L/18R, salen 14L/14R' : 'Estimada norte: llegan 32L/32R, salen 36L/36R';
     }
   }
