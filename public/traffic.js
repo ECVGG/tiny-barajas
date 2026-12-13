@@ -9,7 +9,7 @@ const Traffic = (() => {
     [5.3, 1.9, 0.23, ['#dcdcd6', '#9aa0a8', '#2f6fb0']],
     [9.2, 2.3, 0.15, ['#e3ddc8', '#c94b3c', '#9aa0a8']],
   ];
-  let cars = [], ready = false, map_;
+  let lite = false, cars = [], ready = false, map_;
 
   // Icono visto desde arriba a su tamaño real (metros): carrocería + parabrisas/caja.
   function icon(len, width, colour, truck) {
@@ -68,7 +68,7 @@ const Traffic = (() => {
           const d = side * (MARGIN + LANE * (i + 0.5));
           const laneLine = offset(line, d), acc = measure(laneLine), len = acc.at(-1);
           if (len < 60) continue;
-          const n = Math.max(1, Math.min(12, Math.round(len / 170)));
+          const n = Math.max(1, Math.min(12, Math.round(len / (lite ? 400 : 170))));
           for (let j = 0; j < n; j++) {
             const [len0, width0, , colours] = pick(), truck = len0 > 7;
             const colour = colours[Math.floor(Math.random() * colours.length)];
@@ -114,6 +114,6 @@ const Traffic = (() => {
     const src = map_.getSource('cars');
     if (src) src.setData({ type: 'FeatureCollection', features });
   }
-  return { add, set, update };
+  return { add, set, update, lite: (v) => { lite = v; } };
 })();
 if (typeof module !== 'undefined') module.exports = Traffic;

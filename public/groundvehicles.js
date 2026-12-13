@@ -39,6 +39,36 @@ const GroundVehicles = (() => {
     return { data: ctx.getImageData(0, 0, w, h), w, h };
   }
 
+  // Servicio de escala SIMULADO alrededor de los aviones aparcados (no es ADS-B): cisterna junto al ala y
+  // tractor de equipaje que va y viene entre la bodega y el punto de carga.
+  function svcIcon(kind) {
+    const PX = 14, [L, W, body, cab] = kind === 'fuel' ? [8, 2.5, '#e9eaec', '#c23b2e'] : [4.5, 1.8, '#e8c21a', '#2b2f36'];
+    const w = Math.round(W * PX), h = Math.round(L * PX);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = body; ctx.beginPath(); ctx.roundRect(1, 1, w - 2, h - 2, w * 0.2); ctx.fill();
+    ctx.fillStyle = cab; ctx.beginPath(); ctx.roundRect(w * 0.1, h * 0.04, w * 0.8, h * 0.22, w * 0.15); ctx.fill();
+    if (kind === 'fuel') { ctx.fillStyle = '#c23b2e'; ctx.fillRect(1, h * 0.55, w - 2, h * 0.06); }
+    else { ctx.fillStyle = '#7d848c'; ctx.fillRect(w * 0.15, h * 0.4, w * 0.7, h * 0.5); }
+    return { data: ctx.getImageData(0, 0, w, h), w, h };
+  }
+  const MX = 111320 * Math.cos(40.4722 * Math.PI / 180), MY = 110574;
+  const rel = (p, right, fwd) => { // metros relativos al avión (derecha, adelante) -> lon/lat
+    const r = p.heading * Math.PI / 180, s = Math.sin(r), c = Math.cos(r);
+    return [p.lon + (right * c + fwd * s) / MX, p.lat + (fwd * c - right * s) / MY];
+  };
+  let parked = [];
+  function service(now) {
+    const out = [], t = now / 1000;
+    for (const [i, p] of parked.slice(0, 24).entries()) {
+      const fuel = rel(p, p.span * 0.32, p.length * 0.1);
+      out.push({ lon: fuel[0], lat: fuel[1], heading: p.heading + 90, kind: 'fuel' });
+      const k = (Math.sin(t / 9 + i * 1.7) + 1) / 2, bag = rel(p, -(p.span * 0.2 + k * 14), -p.length * 0.15 - k * 8);
+      out.push({ lon: bag[0], lat: bag[1], heading: p.heading + (Math.cos(t / 9 + i * 1.7) > 0 ? 225 : 45), kind: 'bag' });
+    }
+    return out;
+  }
+
   function add(map) {
     map_ = map;
     map.addSource('groundveh', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -55,6 +85,11 @@ const GroundVehicles = (() => {
   function update() {
     if (!ready) return;
     const z = map_.getZoom(), ppm = pxPerMetre(z), flash = Math.floor(performance.now() / 500) % 2 === 0, features = [];
+    for (const v of map_.getZoom() >= 16 ? service(performance.now()) : []) {
+      const name = 'svc-' + v.kind;
+      if (!map_.hasImage(name)) map_.addImage(name, svcIcon(v.kind).data);
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [v.lon, v.lat] }, properties: { heading: v.heading, img: name, px: ppm / 14 } });
+    }
     for (const p of list) {
       const cat = /^C[123]$/.test(p.cat) ? p.cat : 'C2';
       const name = 'gv-' + cat + (cat === 'C3' ? '' : flash ? '-f1' : '-f0');
@@ -64,5 +99,5 @@ const GroundVehicles = (() => {
     }
     map_.getSource('groundveh')?.setData({ type: 'FeatureCollection', features });
   }
-  return { add, set: (next) => { list = next; }, update };
+  return { add, set: (next) => { list = next; }, parked: (next) => { parked = next; }, update };
 })();

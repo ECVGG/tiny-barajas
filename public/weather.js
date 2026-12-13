@@ -24,7 +24,8 @@ const Weather = (() => {
     const wet = /RA|DZ|SH|TS/.test(wx);
     Object.assign(state, { wet, kind: k, label, temp: m.temp ?? null, vis, cover });
     kind = k;
-    const n = k === 'storm' ? 700 : k === 'rain' ? 420 : k === 'snow' ? 260 : 0;
+    const q = typeof LITE !== 'undefined' && LITE ? 0.4 : 1;
+    const n = Math.round((k === 'storm' ? 700 : k === 'rain' ? 420 : k === 'snow' ? 260 : 0) * q);
     drops = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() }));
     if (n && !running) { running = true; requestAnimationFrame(tick); }
     paint();

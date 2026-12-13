@@ -27,6 +27,9 @@ const AIRLINES = { // nombre, cola, fuselaje, motores (colores aproximados)
   WZZ: ['Wizz Air', '#c6007e', '#f7f7f4', '#2a1f7a'],
   AMX: ['Aeroméxico', '#0b2343', '#f7f7f4', '#0b2343'],
 };
+// Modo ligero en móviles y equipos modestos: menos tráfico, menos píxeles, sin efectos de partículas.
+const LITE = matchMedia('(max-width:700px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+Traffic.lite(LITE);
 const planes = new Map();
 let selected = null, tv = false, tvSince = 0, demo = false, ready = false;
 const fc = (features) => ({ type: 'FeatureCollection', features });
@@ -36,7 +39,7 @@ const map = new maplibregl.Map({
   container: 'map', center: [-3.572, 40.485], zoom: 13.2, pitch: PITCH, bearing: BEARING,
   minZoom: 12.4, maxZoom: 18.5, maxBounds: [[-3.67, 40.41], [-3.47, 40.58]],
   dragRotate: false, pitchWithRotate: false, touchPitch: false,
-  antialias: true, pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
+  antialias: true, pixelRatio: Math.min(devicePixelRatio, LITE ? 1 : 1.5), fadeDuration: 0,
   style: {
     version: 8,
     light: { anchor: 'map', position: [1.4, 210, 35], intensity: 0.35 },
@@ -276,6 +279,7 @@ function frame() {
   }
   Planes3D.set(list);
   GroundVehicles.set(ground);
+  GroundVehicles.parked(parked);
   GroundVehicles.update();
   Traffic.update(performance.now());
   if (performance.now() - bridgesAt > 100) { bridgesAt = performance.now(); Bridges.update(map, parked); }
