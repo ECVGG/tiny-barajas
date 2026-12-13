@@ -29,6 +29,23 @@ async function layer(name) {
     const ids = new Set(), elements = [];
     for (const name of LAYERS)
       for (const e of await layer(name)) if (!ids.has(e.type + e.id)) { ids.add(e.type + e.id); elements.push(e); }
+    // Plantas reales del Catastro para los edificios de OSM que no traen altura (opcional).
+    try {
+      const pts = JSON.parse(fs.readFileSync(path.join(__dirname, 'catastro-heights.json'), 'utf8')), cell = new Map();
+      const key = (lo, la) => `${Math.floor(lo / 0.0003)},${Math.floor(la / 0.0003)}`;
+      for (const [lo, la, n] of pts) cell.set(key(lo, la), n);
+      let used = 0;
+      for (const e of elements) {
+        const t = e.tags || {};
+        if (!t.building || t.height || t['building:levels']) continue;
+        const g = e.geometry || (e.bounds && [{ lon: (e.bounds.minlon + e.bounds.maxlon) / 2, lat: (e.bounds.minlat + e.bounds.maxlat) / 2 }]);
+        if (!g?.length) continue;
+        const lo = g.reduce((a, p) => a + p.lon, 0) / g.length, la = g.reduce((a, p) => a + p.lat, 0) / g.length;
+        const n = cell.get(key(lo, la));
+        if (n) { t['building:levels'] = String(n); e.tags = t; used++; }
+      }
+      console.log(`Catastro: ${used} edificios con plantas reales`);
+    } catch { console.log('Sin datos del Catastro: alturas estimadas'); }
     const json = JSON.stringify(Scene.build(elements), (k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
     fs.writeFileSync(path.join(__dirname, 'public', 'scene.json'), json);
     console.log(`Listo: public/scene.json (${(json.length / 1e6).toFixed(1)} MB)`);

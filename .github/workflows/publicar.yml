@@ -26,6 +26,9 @@ jobs:
           restore-keys: |
             osm-v2-
             osm-
+      - name: Plantas reales del Catastro (opcional)
+        continue-on-error: true
+        run: npm run build-heights
       - name: Generar la maqueta
         run: npm run build-map
       - name: Guardar lo descargado

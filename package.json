@@ -12,7 +12,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "build-map": "node build-map.js",
+    "build-map": "node build-map.js", "build-heights": "node build-heights.js",
     "build-imagery": "node build-imagery.js", "build-tiles": "node build-tiles.js",
     "demo": "node server.js --demo"
   },
