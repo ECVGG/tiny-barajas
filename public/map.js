@@ -316,7 +316,7 @@ const Scene = (() => {
         before = d;
       });
     }
-    for (const r of roads) walk(r.line, 90, (p) => lamp(p, '#ffb65c', 'lamp', true));
+    for (const r of roads) if (!r.h) walk(r.line, 90, (p) => lamp(p, '#ffb65c', 'lamp', true));
     for (const ring of aprons) walk(ring, 160, (p) => { lamp(p, '#fff0c8'); lamp(p, '#ffd9a0', 'flood'); });
   }
 
@@ -570,7 +570,9 @@ const Scene = (() => {
         // suelo: en un viaducto real quedarían flotando bajo o sobre el tablero, igual que
         // antes pasaba con el propio tablero. roadDeck ya pone sus propias farolas a la altura
         // correcta del tablero (ver más abajo), así que un tramo elevado no se apunta aquí.
-        if (major && !(t.bridge && t.bridge !== 'no')) { roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
+        // Los viaductos y túneles llevan su altura (h) para que Traffic dibuje los coches sobre el tablero o en la trinchera.
+        if (major) { const lay = parseInt(t.layer) || 0, br = t.bridge && t.bridge !== 'no', tu = (t.tunnel && t.tunnel !== 'no') || lay < 0;
+          roads.push({ line: c, w: { motorway: 22, trunk: 18, primary: 14 }[t.highway.replace('_link', '')] || 14, h: br ? 5.5 * Math.max(1, lay) + 1.0 : tu ? -(4 + Math.max(0, -lay) * 2) : 0 }); if (t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' })); }
         else if (major && t.ref) signs.push(f('Point', c[Math.floor(c.length / 2)], { ref: t.ref, kind: 'road' }));
         // Si OpenStreetMap trae el número de carriles reales, se usa eso (carril de 3,5 m +
         // arcén) en vez de adivinar solo por el tipo de vía.
