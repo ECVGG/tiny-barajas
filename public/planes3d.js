@@ -2,7 +2,7 @@
 // Aviones 3D propios, generados por código y dibujados con WebGL.
 // Ejes del modelo en metros: x derecha, y morro, z arriba.
 const Planes3D = (() => {
-  const BODY = 0, TAIL = 1, ENGINE = 2, DARK = 3, WING = 4, RED = 5, GREEN = 6, WHITE = 7, STROBE = 8, BELLY = 9;
+  const BODY = 0, TAIL = 1, ENGINE = 2, DARK = 3, WING = 4, RED = 5, GREEN = 6, WHITE = 7, STROBE = 8, BELLY = 9, GEAR = 10;
   let night = 0;
   const QUAD = /^(A34|A38|B74)/, REAR = /^(CRJ)/, PROP = /^(AT[47]|DH8)/;
 
@@ -80,8 +80,10 @@ const Planes3D = (() => {
     for (const x of [-0.25, 0.25]) quad([x, -half * 0.58, base], [x, -half * 0.9, base + h], [x, -half * 1.02, base + h], [x, -half * 0.95, base], TAIL);
     // Tren de aterrizaje.
     for (const [x, y] of [[0, half - R * 2.4], [-R * 1.5, -len * 0.02], [R * 1.5, -len * 0.02]])
-      slab([[x - 0.35, y + 0.7, 0], [x + 0.35, y + 0.7, 0], [x + 0.35, y - 0.7, 0], [x - 0.35, y - 0.7, 0]], Z - R * 0.8, DARK);
-    return new Float32Array(v);
+      slab([[x - 0.35, y + 0.7, 0], [x + 0.35, y + 0.7, 0], [x + 0.35, y - 0.7, 0], [x - 0.35, y - 0.7, 0]], Z - R * 0.8, GEAR);
+    const out = new Float32Array(v);
+    out.gearTop = Z - R * 0.8; // altura a la que se pliega el tren dentro del fuselaje
+    return out;
   }
 
   const kind = (t, span) => (QUAD.test(t) ? 'quad' : REAR.test(t) ? 'rear' : PROP.test(t) ? 'prop' : span > 45 ? 'wide' : 'narrow');
@@ -107,7 +109,7 @@ const Planes3D = (() => {
       program = gl.createProgram();
       gl.attachShader(program, shader(gl.VERTEX_SHADER, `
         attribute vec3 pos; attribute vec3 normal; attribute float mat;
-        uniform mat4 matrix; uniform vec2 turn; uniform vec3 colors[10]; uniform float shadow; uniform float night; uniform float flash;
+        uniform mat4 matrix; uniform vec2 turn; uniform vec3 colors[11]; uniform float shadow; uniform float night; uniform float flash; uniform float gear; uniform float gearTop;
         varying vec4 color;
         void main() {
           vec3 n = vec3(normal.x * turn.x + normal.y * turn.y, normal.y * turn.x - normal.x * turn.y, normal.z);
@@ -117,13 +119,15 @@ const Planes3D = (() => {
           vec3 lit = colors[m] * light * (1.0 - 0.55 * night) + vec3(0.02, 0.03, 0.07) * night;
           if (lamp) lit = m == 8 ? mix(vec3(0.55), vec3(1.0), flash) : colors[m];
           color = shadow > 0.5 ? vec4(0.05, 0.07, 0.12, 0.28 * (1.0 - night)) : vec4(lit, 1.0);
-          gl_Position = matrix * vec4(pos.xy, shadow > 0.5 ? 0.3 : pos.z, 1.0);
+          float z = pos.z;
+          if (m == 10) z = mix(gearTop, pos.z, gear); // el tren sube dentro del fuselaje al despegar
+          gl_Position = matrix * vec4(pos.xy, shadow > 0.5 ? 0.3 : z, 1.0);
         }`));
       gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 color; void main() { gl_FragColor = vec4(color.rgb * color.a, color.a); }'));
       gl.linkProgram(program);
       loc = {};
       for (const n of ['pos', 'normal', 'mat']) loc[n] = gl.getAttribLocation(program, n);
-      for (const n of ['matrix', 'turn', 'colors', 'shadow', 'night', 'flash']) loc[n] = gl.getUniformLocation(program, n);
+      for (const n of ['matrix', 'turn', 'colors', 'shadow', 'night', 'flash', 'gear', 'gearTop']) loc[n] = gl.getUniformLocation(program, n);
     },
     render(gl, matrix) {
       gl.useProgram(program);
@@ -140,7 +144,7 @@ const Planes3D = (() => {
           let m = meshes.get(key);
           if (!m) {
             const data = mesh(p.span, p.length, kind(p.type, p.span));
-            m = { buffer: gl.createBuffer(), count: data.length / 7 };
+            m = { buffer: gl.createBuffer(), count: data.length / 7, gearTop: data.gearTop };
             gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
             meshes.set(key, m);
           }
@@ -157,7 +161,9 @@ const Planes3D = (() => {
           if (shadow) local[14] = 0;
           gl.uniformMatrix4fv(loc.matrix, false, new Float32Array(mul(matrix, local)));
           gl.uniform2f(loc.turn, c, s);
-          gl.uniform3fv(loc.colors, [p.selected ? '#ff7fb0' : p.livery[0], p.livery[1], p.livery[2], '#27313f', p.selected ? '#ff4f93' : '#c9ced6', '#ff2d20', '#22ff6a', '#ffffff', '#ffffff', '#b9c0c9'].flatMap(rgb));
+          gl.uniform1f(loc.gear, Math.min(1, Math.max(0, 1 - (p.alt - 12) / 40))); // abajo en tierra, arriba pasados ~50 m
+          gl.uniform1f(loc.gearTop, m.gearTop);
+          gl.uniform3fv(loc.colors, [p.selected ? '#ff7fb0' : p.livery[0], p.livery[1], p.livery[2], '#27313f', p.selected ? '#ff4f93' : '#c9ced6', '#ff2d20', '#22ff6a', '#ffffff', '#ffffff', '#b9c0c9', '#27313f'].flatMap(rgb));
           gl.drawArrays(gl.TRIANGLES, 0, m.count);
         }
       }
