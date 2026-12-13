@@ -1,6 +1,6 @@
 // Tiny Barajas - (c) 2026 ECVGG - MIT
 const $ = (id) => document.getElementById(id);
-const PITCH = 50, BEARING = -28; // cámara fija
+const PITCH = 50, BEARING = -28; // cámara inicial (se puede girar con botón derecho / dos dedos)
 const LAT = 40.4722, LON = -3.5608, DELAY = 6000; // ARP: 40°28'20"N 3°33'39"W
 const M_LAT = 110574, M_LON = 111320 * Math.cos(LAT * Math.PI / 180);
 const AIRLINES = { // nombre, cola, fuselaje, motores (colores aproximados)
@@ -35,7 +35,7 @@ const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', prop
 const map = new maplibregl.Map({
   container: 'map', center: [-3.572, 40.485], zoom: 13.2, pitch: PITCH, bearing: BEARING,
   minZoom: 12.4, maxZoom: 18.5, maxBounds: [[-3.67, 40.41], [-3.47, 40.58]],
-  dragRotate: false, pitchWithRotate: false, touchPitch: false,
+  minPitch: 20, maxPitch: 72, dragRotate: true, pitchWithRotate: true, touchPitch: true,
   antialias: true, pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
   style: {
     version: 8,
@@ -45,9 +45,7 @@ const map = new maplibregl.Map({
   },
   attributionControl: { customAttribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
 });
-map.touchZoomRotate.disableRotation();
-map.keyboard.disableRotation();
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 
 async function load(path) {
   const r = await fetch(path);
@@ -128,6 +126,7 @@ function setLimit(l) {
 const tileIndex = fetch('/tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 let tiled = null;
 map.on('load', async () => {
+  Weather.init($('map'));
   tiled = await tileIndex;
   Scene.addLayers(map, tiled);
   const ortho = await fetch('/ortho/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -164,7 +163,7 @@ async function poll() {
       // Altura sobre el campo (elevación 1998 ft) en metros.
       const z = a.alt_baro === 'ground' ? 0 : Math.max(0, ((a.alt_baro ?? 1998) - 1998) * 0.3048);
       const p = planes.get(a.hex) || { hex: a.hex, hist: [], heading: 0 };
-      Object.assign(p, { call: (a.flight || '').trim(), reg: a.r, type: a.t, alt: a.alt_baro, gs: a.gs, seen: now, ground, cat: a.category });
+      Object.assign(p, { vr: a.baro_rate ?? a.geom_rate ?? 0, call: (a.flight || '').trim(), reg: a.r, type: a.t, alt: a.alt_baro, gs: a.gs, seen: now, ground, cat: a.category });
       p.heading = a.track ?? a.true_heading ?? p.heading;
       const t = now - (a.seen_pos || 0) * 1000, prev = p.hist.at(-1);
       if (!prev || t > prev.t + 200) p.hist.push({ t, lat: a.lat, lon: a.lon, z, h: p.heading, gs: a.gs || 0 });
@@ -175,6 +174,7 @@ async function poll() {
     for (const [k, p] of planes) if (now - p.seen > 30000) { p.marker?.remove(); planes.delete(k); }
     const nAircraft = [...planes.values()].filter((p) => !p.ground).length;
     $('status').textContent = `${demo ? 'DEMO (datos ficticios) · ' : 'En vivo · '}${nAircraft} aviones`;
+    hud(nAircraft);
     if (selected) showCard();
   } catch (e) {
     console.error('aviones:', e);
@@ -310,9 +310,22 @@ function collect(p) {
   renderCollection();
 }
 
+// Panel de métricas en vivo: hora local, tiempo, aviones y salidas/llegadas.
+let wxText = '—';
+function hud(n) {
+  const air = [...planes.values()].filter((p) => !p.ground);
+  const up = air.filter((p) => p.alt !== 'ground' && p.vr > 300).length, down = air.filter((p) => p.alt !== 'ground' && p.vr < -300).length;
+  $('h-air').textContent = `${n ?? air.length} aviones`;
+  $('h-flow').textContent = `↑${up} salen · ↓${down} llegan`;
+  $('h-wx').textContent = wxText;
+}
+setInterval(() => { $('h-time').textContent = new Date().toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }) + ' CET'; }, 1000);
+$('reset').onclick = () => { stopTv(); map.easeTo({ pitch: PITCH, bearing: BEARING, duration: 1200 }); };
+
 async function metar() {
   try { const m = (await load('/api/metar'))?.[0];
     $('metar').textContent = m?.rawOb || 'Sin datos';
+    if (m) { const w = Weather.parse(m); wxText = `${w.label}${w.temp != null ? ' · ' + Math.round(w.temp) + '°C' : ''}${w.vis != null && w.vis < 9000 ? ' · vis ' + Math.round(w.vis) + ' m' : ''}`; hud(); }
     if (typeof m?.wdir === 'number') {
       Eggs.wind(map, m.wdir, m.wspd || 0);
       // Norte (preferente) salvo viento en cola superior a unos 10 kt.
