@@ -47,6 +47,16 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 
+// Caché del navegador (Cache API): el mapa preparado se pinta al instante y se refresca en segundo plano.
+async function swr(url) {
+  try {
+    const c = await caches.open('barajas-v1'), hit = await c.match(url);
+    const net = fetch(url).then((r) => { if (r.ok) c.put(url, r.clone()); return r; });
+    if (hit) { net.catch(() => {}); return hit; }
+    return await net;
+  } catch { return fetch(url); }
+}
+
 async function load(path) {
   const r = await fetch(path);
   const j = await r.json().catch(() => ({}));
@@ -63,7 +73,7 @@ async function loadMap() {
   if (tiled) { Bridges.add(map, tiled.bridges); gates = tiled.gates; signs = tiled.signs || []; roads = tiled.roads || []; towers = tiled.towers || []; drawGates(); Traffic.set(roads); Buildings3D.set(towers); $('mapstatus').textContent = ''; return; }
   // Si la maqueta ya está preparada (npm run build-map), se carga de una vez.
   if (!done.size) try {
-    const r = await fetch('/scene.json');
+    const r = await swr('/scene.json');
     if (r.ok) {
       const s = await r.json();
       for (const key in scene) map.getSource(key).setData(fc(s[key]));
@@ -123,7 +133,7 @@ function setLimit(l) {
   map.setMaxBounds([[l[0] - 0.045, l[1] - 0.03], [l[2] + 0.045, l[3] + 0.03]]);
   Clouds.add(map, l);
 }
-const tileIndex = fetch('/tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const tileIndex = swr('/tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 let tiled = null;
 map.on('load', async () => {
   Weather.init($('map'));
@@ -341,6 +351,19 @@ let stopTv = () => { tv = false; document.body.classList.remove('tv'); };
 map.on('dragstart', stopTv);
 map.on('click', () => { selected = null; showCard(); });
 $('tv').onclick = () => { tv = true; tvSince = 0; document.body.classList.add('tv'); };
+const POIS = [[-3.572, 40.485, 13.2, -28, 50], [-3.5930, 40.4920, 16.6, 30, 62], [-3.5700, 40.4680, 16.4, -120, 60],
+  [-3.5605, 40.4722, 16.8, 200, 66], [-3.5400, 40.5100, 15.2, 90, 55]];
+let touring = false;
+$('tour').onclick = async () => {
+  touring = !touring; $('tour').textContent = touring ? 'Parar recorrido' : 'Recorrido';
+  for (let i = 0; touring; i = (i + 1) % POIS.length) {
+    const [lon, lat, zoom, bearing, pitch] = POIS[i];
+    stopTv(); map.flyTo({ center: [lon, lat], zoom, bearing, pitch, duration: 7000, essential: true });
+    await new Promise((r) => map.once('moveend', r));
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+};
+map.on('dragstart', () => { touring = false; $('tour').textContent = 'Recorrido'; });
 $('home').onclick = () => { stopTv(); map.flyTo({ center: [-3.572, 40.485], zoom: 13.2 }); };
 $('t4').onclick = () => { stopTv(); map.flyTo({ center: [-3.5930, 40.4920], zoom: 16.4 }); };
 $('t123').onclick = () => { stopTv(); map.flyTo({ center: [-3.5700, 40.4680], zoom: 16.2 }); };
