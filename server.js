@@ -14,7 +14,10 @@ const UA = { 'User-Agent': 'tiny-barajas (github.com/ECVGG)' };
 const AREA = '40.420,-3.650,40.575,-3.485';
 const q = (bbox, body) => `[out:json][timeout:60][bbox:${bbox}];(${body});out geom qt;`;
 const houses = 'way["building"];relation["building"];way["building:part"];relation["building:part"];way["highway"~"^(residential|service|unclassified|living_street)$"];';
+// Detalles sueltos que el resto de capas no pedía: ríos, torres y antenas, filas de árboles, setos, fotovoltaica y pasarelas.
+const detail = 'way["waterway"~"^(river|stream|canal|drain)$"];way["natural"="tree_row"];way["barrier"="hedge"];node["man_made"~"^(mast|communications_tower|antenna)$"];way["man_made"~"^(mast|communications_tower)$"];node["tower:type"="communication"];way["power"="plant"]["plant:source"="solar"];way["power"="generator"]["generator:source"="solar"];way["highway"~"^(footway|cycleway|pedestrian|path)$"]["bridge"];way["railway"~"^(light_rail|subway|tram|narrow_gauge)$"];';
 const LAYERS = {
+  detail: q(AREA, detail),
   airport: q(AREA, 'way["aeroway"];relation["aeroway"];node["aeroway"~"^(gate|parking_position)$"];way["man_made"="tower"];'),
   land: q(AREA, 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"];way["railway"="rail"];way["natural"~"^(water|wood)$"];way["landuse"~"^(grass|forest|residential|industrial|commercial)$"];way["leisure"="park"];way["amenity"="parking"];'),
 };

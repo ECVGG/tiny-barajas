@@ -25,6 +25,13 @@ function parse(gml) {
 
 async function main() {
   const all = [];
+  // Prueba con una sola tesela: si el servicio no responde como se espera, se enseña la respuesta y se sale rápido.
+  const test = `https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&STOREDQUERY_ID=GetBuildingByBBOX&srsName=EPSG::4258&BBOX=40.47,-3.60,40.48,-3.59`;
+  try {
+    const r = await fetch(test, { signal: AbortSignal.timeout(20000) }), t = await r.text();
+    console.log(`Catastro prueba: HTTP ${r.status}, ${t.length} bytes, ${parse(t).length} edificios\n${t.slice(0, 500).replace(/\s+/g, ' ')}`);
+    if (!parse(t).length) { fs.writeFileSync(OUT, '[]'); return; }
+  } catch (e) { console.log('Catastro no disponible:', e.message); fs.writeFileSync(OUT, '[]'); return; }
   for (let la = BOX[0]; la < BOX[2]; la += STEP)
     for (let lo = BOX[1]; lo < BOX[3]; lo += STEP) {
       const url = `https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&STOREDQUERY_ID=GetBuildingByBBOX&srsName=EPSG::4258&BBOX=${la},${lo},${la + STEP},${lo + STEP}`;

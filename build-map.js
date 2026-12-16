@@ -6,7 +6,7 @@ const path = require('path');
 const Scene = require('./public/map.js');
 
 const PORT = 3999;
-const LAYERS = ['airport', 'land', 'b00', 'b01', 'b02', 'b10', 'b11', 'b12', 'b20', 'b21', 'b22'];
+const LAYERS = ['airport', 'land', 'detail', 'b00', 'b01', 'b02', 'b10', 'b11', 'b12', 'b20', 'b21', 'b22'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function layer(name) {
@@ -46,7 +46,12 @@ async function layer(name) {
       }
       console.log(`Catastro: ${used} edificios con plantas reales`);
     } catch { console.log('Sin datos del Catastro: alturas estimadas'); }
-    const json = JSON.stringify(Scene.build(elements), (k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+    // Diagnóstico visible en el registro de CI: qué hay realmente en los datos y qué sale en la escena.
+    const hw = elements.filter((e) => e.tags?.highway), count = (f) => hw.filter(f).length;
+    console.log(`Diagnóstico OSM: ${elements.length} elementos · carreteras ${hw.length} · con bridge ${count((e) => e.tags.bridge && e.tags.bridge !== 'no')} · con tunnel ${count((e) => e.tags.tunnel && e.tags.tunnel !== 'no')} · principales con bridge ${count((e) => /^(motorway|trunk|primary)/.test(e.tags.highway) && e.tags.bridge && e.tags.bridge !== 'no')}`);
+    const built = Scene.build(elements);
+    console.log(`Diagnóstico escena: bloques ${built.blocks.length} · vigas ${built.blocks.filter((b) => b.properties.color === '#7d8089').length} · parapetos ${built.blocks.filter((b) => b.properties.color === '#c7c3b8').length} · roads ${built.roads.length} (con altura ${built.roads.filter((r) => r.h).length}) · torres ${built.towers.length} · ríos ${built.lines.filter((l) => l.properties.kind === 'river').length}`);
+    const json = JSON.stringify(built, (k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
     fs.writeFileSync(path.join(__dirname, 'public', 'scene.json'), json);
     console.log(`Listo: public/scene.json (${(json.length / 1e6).toFixed(1)} MB)`);
   } catch (e) {
