@@ -11,9 +11,9 @@ const Traffic = (() => {
   ];
   // Altura del firme a lo largo del trazado: rampa del 5% anclada al suelo en ambos extremos y tramo plano a la altura h
   // (positiva en viaducto, negativa en la trinchera del túnel), igual que roadStrip en map.js.
-  function level(h, d, len) {
-    const ramp = Math.min(140, Math.max(20, Math.abs(h) / 0.05)), e = Math.min(d, len - d);
-    return e >= ramp ? h : Math.max(0.3 / Math.abs(h), e / ramp) * h;
+  function level(h0, d, len) { // misma fórmula que profile() de map.js
+    const a = Math.abs(h0), ramp = Math.max(8, Math.min(140, a / 0.05, len * 0.3)), H = Math.sign(h0) * Math.min(a, Math.max(2.4, ramp * 0.1)), e = Math.min(d, len - d);
+    return e >= ramp ? H : Math.max(0.3 / Math.abs(H), e / ramp) * H;
   }
   const elev = [];
   let lite = false, cars = [], ready = false, map_;

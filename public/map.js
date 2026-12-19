@@ -185,20 +185,27 @@ const Scene = (() => {
   // carretera "rota"), los puntos de borde izq./dcho. se calculan UNA sola vez por vértice (con
   // la misma bisectriz de offsetLine) y los tramos vecinos comparten esos mismos vértices, con
   // lo que la franja queda soldada en toda curva, por cerrada que sea.
-  function roadStrip(blocks, line, w, deckH, color, earthColor) {
+  // Perfil real de un viaducto/trinchera según su longitud: las rampas ocupan como mucho el 30 % de cada lado
+  // y la altura se limita a una pendiente máxima del 10 %. Antes la rampa fija (hasta 140 m) se comía los puentes
+  // de menos de 260 m y no quedaba tablero plano: sin vigas, sin pilares, sin pretiles (solo un montículo).
+  function profile(h, total) {
+    const a = Math.abs(h), ramp = Math.max(8, Math.min(140, a / 0.05, total * 0.3));
+    return { ramp, H: Math.sign(h) * Math.min(a, Math.max(2.4, ramp * 0.1)) };
+  }
+  function roadStrip(blocks, line, w, deckH0, color, earthColor) {
     const { pts, s, total } = resample(line, 6);
+    const prof = deckH0 ? profile(deckH0, total) : null, deckH = prof ? prof.H : 0;
     const leftW = offsetLine(pts, w / 2), rightW = offsetLine(pts, -w / 2);
     const quad = (L, R, i, base, top, c, small) => blocks.push(f('Polygon', [[L[i - 1], L[i], R[i], R[i - 1], L[i - 1]]], { base, top, color: c, small: !!small }));
     if (!deckH) {
       for (let i = 1; i < pts.length; i++) quad(leftW, rightW, i, 0, 0.12, color, true);
-      return { centerLine: pts, flatTotal: total };
+      return { centerLine: pts, flatTotal: total, H: 0 };
     }
     if (deckH < 0) {
       // Túnel en trinchera real: la calzada baja de verdad por debajo del terreno (no solo
       // cambia de color sobre el mismo plano), con muros de contención visibles a los lados,
       // como una autovía real en desmonte — nunca atraviesa el aeródromo por la superficie.
-      const depth = -deckH;
-      const rampLen = Math.min(140, Math.max(20, depth / 0.05));
+      const depth = -deckH, rampLen = prof.ramp;
       const leftM = offsetLine(pts, w / 2 + 0.2), rightM = offsetLine(pts, -(w / 2 + 0.2));
       const center = [];
       for (let i = 1; i < pts.length; i++) {
@@ -209,11 +216,11 @@ const Scene = (() => {
         quad(rightM, rightW, i, -h, 0, '#9a9480', false);
         if (d >= rampLen) center.push(pts[i - 1], pts[i]);
       }
-      return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen };
+      return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen, H: deckH };
     }
     // Pendiente real de acceso (~5%, típica de autovía): nunca un salto en el aire, el terraplén
     // es sólido y anclado al suelo en todo su recorrido hasta enlazar con el tablero elevado.
-    const rampLen = Math.min(140, Math.max(20, deckH / 0.05));
+    const rampLen = prof.ramp;
     const leftE = offsetLine(pts, w / 2 + 2), rightE = offsetLine(pts, -(w / 2 + 2));
     const leftP = offsetLine(pts, w / 2 - 0.15), rightP = offsetLine(pts, -(w / 2 - 0.15));
     const center = [];
@@ -235,7 +242,7 @@ const Scene = (() => {
         quad(leftW, rightW, i, 0, h + 0.12, color, true);
       }
     }
-    return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen };
+    return { centerLine: center.length > 1 ? center : null, flatTotal: total - 2 * rampLen, H: deckH };
   }
   // Carretera real en 3D: firme de asfalto, arcenes y carriles pintados según el ancho/número
   // de carriles reales de OpenStreetMap, a la altura que de verdad le toca. Si es un viaducto
@@ -246,9 +253,10 @@ const Scene = (() => {
   // puente quedaba "pintado" encima de la carretera en vez de empalmar con ella de verdad).
   // `lanes` es un contador compartido {n} para no disparar la geometría (ni el tiempo de
   // carga) en toda la red de autovías del área.
-  function roadDeck(blocks, lanes, line, w, deckH, tunnel, lights) {
+  function roadDeck(blocks, lanes, line, w, deckH, tunnel, lights) { // deckH se sustituye por la altura efectiva
     const asphalt = tunnel ? '#26282c' : '#3a3d42';
-    const { centerLine, flatTotal } = roadStrip(blocks, line, w, deckH, asphalt, '#9a9480');
+    const { centerLine, flatTotal, H } = roadStrip(blocks, line, w, deckH, asphalt, '#9a9480');
+    deckH = H;
     if (deckH > 0 && centerLine) {
       const pierR = Math.max(0.9, Math.min(1.8, w * 0.08));
       walkS(centerLine, 28, (p) => blocks.push(f('Polygon', [circle(p, pierR, 8)], { base: 0, top: deckH - 0.8, color: '#8a8f96', small: false })));
