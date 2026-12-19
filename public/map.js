@@ -397,25 +397,36 @@ const Scene = (() => {
         const wall = colour(t['building:colour']) || '#e3d9c8';
         if (terminal) { // zócalo, franja acristalada, cubierta y detalles
           const t4 = /T4/.test(t.name || '') || (poly[0][0][0] < -3.585 && poly[0][0][1] > 40.485);
-          block(poly, 0, 4, '#aaa59b'); block(poly, 4, h - 4, '#4f93bd'); block(poly, h - 4, h - 3, '#f4efe4'); block(poly, h - 3, h, t4 ? '#d9a441' : '#ece6da');
+          // Fachada: zócalo y muro cortina con carpintería de aluminio horizontal (aletas), como la T4 real
+          // (cables y aletas de aluminio cada 9 m con vidrio de altas prestaciones), en vez de un solo bloque azul.
+          block(poly, 0, 4, '#aaa59b');
+          for (let z = 4; z < h - 4; z += 1.9) { block(poly, z, Math.min(h - 4, z + 1.7), '#4f93bd'); if (z + 1.7 < h - 4) block(poly, z + 1.7, Math.min(h - 4, z + 1.9), '#c5ced6'); }
+          block(poly, h - 4, h - 3, '#f4efe4'); block(poly, h - 3, h, t4 ? '#d9a441' : '#ece6da');
           lines.push(f('LineString', poly[0], { kind: 'foot', w: 3 }));
           terminals.push(poly[0]);
-          if (t4) // pilares de colores, graduados de sur a norte como en la T4
-            walk(poly[0], 18, (p) => {
+          if (t4) // pilares-árbol de colores, graduados de sur a norte como en la T4, en la retícula real de 9 m
+            walk(poly[0], 9, (p) => {
               const hue = ['#c8352e', '#e0662b', '#eea32b', '#e8cf3a', '#8fbf4d', '#3f9f8f', '#3a78b8'];
               const k = Math.min(6, Math.max(0, Math.floor((p[1] - 40.482) / 0.0034)));
-              blocks.push(f('Polygon', [circle(p, 1.3, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
+              blocks.push(f('Polygon', [circle(p, 0.9, 6)], { base: 0, top: h + 1, color: hue[k], small: true }));
             });
           else // parasol de aletas verticales de hormigón, como en la fachada real de la
             // terminal histórica T1 (Luis Gutiérrez Soto, 1954): celosía repetida cada poco
             // más de 2 m en toda la franja acristalada.
             walk(poly[0], 2.3, (p) => blocks.push(f('Polygon', [circle(p, 0.35, 4)], { base: 2.5, top: h - 2.5, color: '#cdc6b8', small: true })));
-          // Malla real de la cubierta de la T4: módulo de 18x72 m, junta de dilatación cada
-          // 72 m (datos del artículo técnico del CSIC sobre su construcción).
-          grid(poly, 18, 18, (rect, i) => {
-            const rise = t4 ? 2.5 + Math.sin(i / 4 * 2 * Math.PI) * 2.2 : 0.6; // onda cada 72 m
-            blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h, top: h + rise, color: t4 ? '#d9d5cc' : '#cfcbc2', small: true, roof: true }));
+          // Cubierta con voladizo: la losa de cubierta sobresale de la fachada (6 m en T4, 3 m en el resto) para dar sombra, como en la real.
+          const grow = t4 ? 6 : 3, ringA = offsetLine(poly[0], grow), ringB = offsetLine(poly[0], -grow);
+          const outer = areaM2(ringA) > areaM2(ringB) ? ringA : ringB;
+          if (outer.length > 3 && areaM2(outer) < areaM2(poly[0]) * 1.6) blocks.push(f('Polygon', [[...outer, outer[0]]], { base: h, top: h + 0.9, color: t4 ? '#e7e2d8' : '#d6d1c7', small: false, roof: true }));
+          // Onda de la cubierta de acero de la T4: el perfil ondulado (S doble, periodo 36 m) va ACROSS el ancho de 72 m
+          // y se repite igual cada 9 m a lo largo (los módulos reales son de 72 m de luz cada 9 m, con juntas cada 72 m).
+          // Franjas de 4,5 m de ancho que suben y bajan; una cadena de lucernarios de cristal en cada cresta.
+          if (t4) grid(poly, 9, 4.5, (rect, i, j) => {
+            const ph = (j * 4.5) / 36 * 2 * Math.PI, wave = 0.5 - 0.5 * Math.cos(ph), rise = 1.1 + 2.4 * wave;
+            blocks.push(f('Polygon', [rect(0, 0, 9, 4.5)], { base: h + 0.9, top: h + 0.9 + rise, color: wave > 0.66 ? '#efebe2' : wave < 0.33 ? '#c9c4b8' : '#ddd8cd', small: true, roof: true }));
+            if (j % 8 === 4 && i % 2 === 0) blocks.push(f('Polygon', [rect(1, 0.6, 8, 3.9)], { base: h + 0.9 + rise, top: h + 1.5 + rise, color: '#8fbfd4', small: true, roof: true }));
           });
+          else grid(poly, 18, 18, (rect) => blocks.push(f('Polygon', [rect(0, 0, 18, 18)], { base: h + 0.9, top: h + 1.5, color: '#cfcbc2', small: true, roof: true })));
           small = false;
         } else if (garage) {
           // Aparcamiento en altura real (P1, P2, Low Cost...): estructura de varias plantas

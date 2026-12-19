@@ -92,10 +92,18 @@ const Buildings3D = (() => {
     // la pared) y máximo en la cumbrera central. Antes estaba invertido (alto en los aleros,
     // hundido en el centro), por eso la cubierta parecía flotar separada de las paredes.
     const arc = (i) => { const a = Math.PI * i / N; return [Math.cos(a) * hd, Math.sin(a) * rise]; };
-    for (let i = 0; i < N; i++) {
-      const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
-      quad([-hw, y0, eave + z0], [hw, y0, eave + z0], [hw, y1, eave + z1], [-hw, y1, eave + z1], METAL);
+    // Cubierta nervada: una costilla clara cada ~9 m a lo largo de la nave, como las chapas con cercha de los hangares reales.
+    const ribs = Math.max(2, Math.round(w / 9)), seg = w / ribs;
+    for (let r = 0; r < ribs; r++) {
+      const x0 = -hw + r * seg, x1 = x0 + seg, xr = Math.min(0.5, seg * 0.08);
+      for (let i = 0; i < N; i++) {
+        const [y0, z0] = arc(i), [y1, z1] = arc(i + 1);
+        quad([x0, y0, eave + z0], [x1, y0, eave + z0], [x1, y1, eave + z1], [x0, y1, eave + z1], METAL);
+        quad([x0, y0, eave + z0 + 0.12], [x0 + xr, y0, eave + z0 + 0.12], [x0 + xr, y1, eave + z1 + 0.12], [x0, y1, eave + z1 + 0.12], CONCRETE);
+      }
     }
+    // Zócalo bajo la puerta y marco: refuerza que la cabecera sur es la entrada de aeronaves.
+    quad([-hw * 0.8, -hd - 0.05, eave * 0.88], [hw * 0.8, -hd - 0.05, eave * 0.88], [hw * 0.8, -hd - 0.05, eave * 0.88 + 0.5], [-hw * 0.8, -hd - 0.05, eave * 0.88 + 0.5], METAL);
     // Testeros (hastiales) triangulados bajo el arco en ambas cabeceras: abanico desde un
     // extremo del arco (que ya está a la altura del alero) hasta el otro, en vez de desde un
     // "ápice" fijo que no coincidía con la curva real y dejaba huecos/solapes.
