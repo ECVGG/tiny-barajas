@@ -376,6 +376,20 @@ const Scene = (() => {
         towers.push({ kind: 'tower', lon: c[0], lat: c[1] });
         return;
       }
+      // Instalaciones industriales: depósitos de combustible, silos y chimeneas (hay un parque de combustible junto a la zona de carga).
+      if (/^(storage_tank|silo|chimney)$/.test(t.man_made || '')) {
+        const c = [0, 1].map((k) => poly[0].reduce((a, p) => a + p[k], 0) / poly[0].length), box = obb(poly[0]);
+        const r = Math.max(1, Math.min(box.w, box.d) / 2), tall = t.man_made === 'chimney';
+        const ht = parseFloat(t.height) || (tall ? 40 : t.man_made === 'silo' ? 18 : 10);
+        if (tall) { // chimenea con franjas rojas y blancas
+          for (let z = 0, k = 0; z < ht; z += ht / 6, k++) blocks.push(f('Polygon', [circle(c, Math.max(1.1, r * (1 - z / ht * 0.35)), 10)], { base: z, top: Math.min(ht, z + ht / 6), color: k % 2 ? '#f2f0ea' : '#c8352e', small: false }));
+        } else {
+          blocks.push(f('Polygon', [circle(c, r, 18)], { base: 0, top: ht, color: t.man_made === 'silo' ? '#d4d6d8' : '#e9e7e1', small: false }));
+          blocks.push(f('Polygon', [circle(c, r * 1.02, 18)], { base: ht - 0.5, top: ht, color: '#9aa0a6', small: false })); // anillo del borde
+          blocks.push(f('Polygon', [circle(c, r * 0.7, 14)], { base: ht, top: ht + (t.man_made === 'silo' ? 1.2 : 0.5), color: '#b8bcc0', small: false, roof: true })); // tapa
+        }
+        return;
+      }
       const part = t['building:part'] && t['building:part'] !== 'no';
       if (part || t.building || t.aeroway === 'terminal' || t.aeroway === 'hangar') {
         if (part) {
@@ -478,6 +492,25 @@ const Scene = (() => {
                 blocks.push(f('Polygon', [[...ring, ring[0]]], { base: z0, top: z1, color: n ? '#a85c45' : tile, small: true, roof: true }));
               });
             }
+          }
+          // Pretil de cubierta en edificios medianos y grandes (anillo hueco de 0,5 m de ancho y 0,7 m de alto).
+          if (h > 8 && area > 150) {
+            const inner = offsetLine(poly[0], 0.5), outerA = areaM2(poly[0]);
+            const hole = areaM2(inner) < outerA ? inner : offsetLine(poly[0], -0.5);
+            if (hole.length > 3 && areaM2(hole) < outerA && areaM2(hole) > outerA * 0.5)
+              blocks.push(f('Polygon', [poly[0], [...hole, hole[0]]], { base: h + 0.6, top: h + 1.3, color: '#cfc8ba', small: true, roof: true }));
+          }
+          // Chimeneas de ladrillo en las casas bajas (una de cada tres, junto a la cumbrera).
+          if (h <= 9 && area > 40 && area < 450 && hash(id * 3 + 1) < 0.33) {
+            const bx = obb(poly[0]), cr = bx.heading * Math.PI / 180, cx = move(bx.center, Math.sin(cr) * bx.w * 0.25, Math.cos(cr) * bx.w * 0.25);
+            blocks.push(f('Polygon', [circle(cx, 0.45, 4)], { base: h + 1, top: h + 3.4, color: '#8a4b3a', small: true }));
+          }
+          // Balcones en bloques de pisos: losas finas que sobresalen en cada planta (desde la 2.ª).
+          if (/^(apartments|residential)$/.test(t.building) && h >= 9 && area > 120 && area < 3000) {
+            const lip = offsetLine(poly[0], 0.9), lip2 = offsetLine(poly[0], -0.9);
+            const ring = areaM2(lip) > areaM2(lip2) ? lip : lip2;
+            if (ring.length > 3 && areaM2(ring) < area * 1.5)
+              for (let z = 3.5; z < h - 2; z += 3.5) blocks.push(f('Polygon', [[...ring, ring[0]]], { base: z, top: z + 0.2, color: '#bdb6a8', small: true }));
           }
           // Casetones de instalaciones (climatizadores, lucernarios) en cubiertas de naves
           // de carga/oficinas reales y grandes: no en las casas pequeñas del extrarradio,
