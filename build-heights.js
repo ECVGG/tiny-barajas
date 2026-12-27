@@ -49,11 +49,14 @@ const TILE = 1000; // m: 1 km² por petición (el servicio admite hasta 4 km² y
 const HOSTS = ['https://ovc.catastro.meh.es', 'http://ovc.catastro.meh.es']; // el segundo solo si el primero no responde
 const url = (h, x, y) => `${h}/INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&typenames=BU.BuildingPart&srsname=EPSG::25830&bbox=${x},${y},${x + TILE},${y + TILE}`;
 
+// Si el servicio no responde (el Catastro suele bloquear IPs de fuera de España), se conserva el archivo ya guardado.
+const keep = () => { if (!fs.existsSync(OUT)) fs.writeFileSync(OUT, '[]'); console.log('Catastro: se conservan los datos ya guardados'); };
+
 async function get(x, y) {
   let last;
   for (const h of HOSTS) {
     try {
-      const r = await fetch(url(h, x, y), { signal: AbortSignal.timeout(30000) });
+      const r = await fetch(url(h, x, y), { signal: AbortSignal.timeout(10000) });
       if (r.ok) return await r.text();
       last = `HTTP ${r.status}`;
     } catch (e) { last = `${e.message} (${e.cause?.code || e.cause?.message || '?'})`; }
@@ -69,11 +72,11 @@ async function main() {
     for (let x = Math.floor(x0 / TILE) * TILE; x < x1; x += TILE) {
       try {
         const t = await get(x, y), got = parse(t);
-        if (first) { console.log(`Catastro prueba: ${t.length} bytes, ${got.length} partes con plantas\n${t.slice(0, 400).replace(/\s+/g, ' ')}`); first = false; if (!got.length && !/numberOfFloors/.test(t)) { fs.writeFileSync(OUT, '[]'); return; } }
+        if (first) { console.log(`Catastro prueba: ${t.length} bytes, ${got.length} partes con plantas\n${t.slice(0, 400).replace(/\s+/g, ' ')}`); first = false; if (!got.length && !/numberOfFloors/.test(t)) { keep(); return; } }
         all.push(...got);
       } catch (e) {
         console.log('Catastro no disponible:', e.message);
-        if (first) { fs.writeFileSync(OUT, '[]'); return; }
+        if (first) { keep(); return; }
       }
       await new Promise((r) => setTimeout(r, 250));
     }
