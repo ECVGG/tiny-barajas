@@ -1,0 +1,21 @@
+name: Diagnóstico Catastro
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/diag-catastro.yml']
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conexión a los servidores del Catastro
+        run: |
+          for h in www.catastro.hacienda.gob.es ovc.catastro.meh.es ovc.catastro.mineco.gob.es sede.catastro.gob.es; do
+            echo "=== $h"; getent hosts $h || echo "sin DNS"
+            curl -sS -m 15 -o /dev/null -w "https: %{http_code} %{errormsg}\n" "https://$h/" 2>&1 | tail -2 || true
+            curl -sS -m 15 -o /dev/null -w "http: %{http_code}\n" "http://$h/" 2>&1 | tail -2 || true
+          done
+          echo "=== certificado de www.catastro.hacienda.gob.es"
+          echo | timeout 15 openssl s_client -connect www.catastro.hacienda.gob.es:443 -servername www.catastro.hacienda.gob.es 2>&1 | grep -E "Verif|verify|depth|issuer|s:|i:" | head -12 || true
+          echo "=== Node"
+          node -e "fetch('https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml').then(r=>console.log('HTTP',r.status)).catch(e=>console.log('Node:',e.message,e.cause&&(e.cause.code||e.cause.message)))"
