@@ -46,6 +46,19 @@ async function layer(name) {
       }
       console.log(`Catastro: ${used} edificios con plantas reales`);
     } catch { console.log('Sin datos del Catastro: alturas estimadas'); }
+    // Color real de los tejados desde la ortofoto PNOA (opcional: sin foto, colores por defecto).
+    try {
+      const { roofColour } = require('./roofs');
+      let got = 0, tried = 0;
+      for (const e of elements) {
+        const t = e.tags || {};
+        if (!t.building || t['roof:colour'] || !e.geometry || e.geometry.length < 4) continue;
+        tried++;
+        const c = await roofColour(e.geometry.map((p) => [p.lon, p.lat]));
+        if (c) { t['roof:colour'] = c; e.tags = t; got++; }
+      }
+      console.log(`Tejados: ${got} de ${tried} con color real de la ortofoto`);
+    } catch (err) { console.log('Tejados: sin ortofoto,', err.message); }
     // Diagnóstico visible en el registro de CI: qué hay realmente en los datos y qué sale en la escena.
     const hw = elements.filter((e) => e.tags?.highway), count = (f) => hw.filter(f).length;
     console.log(`Diagnóstico OSM: ${elements.length} elementos · carreteras ${hw.length} · con bridge ${count((e) => e.tags.bridge && e.tags.bridge !== 'no')} · con tunnel ${count((e) => e.tags.tunnel && e.tags.tunnel !== 'no')} · principales con bridge ${count((e) => /^(motorway|trunk|primary)/.test(e.tags.highway) && e.tags.bridge && e.tags.bridge !== 'no')}`);

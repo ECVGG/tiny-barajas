@@ -34,6 +34,12 @@ jobs:
         run: |
           pip install -q overturemaps
           node build-overture.js
+      - name: Recuperar la ortofoto descargada
+        uses: actions/cache/restore@v4
+        with:
+          path: ortho-cache
+          key: pnoa-v1-${{ github.run_id }}
+          restore-keys: pnoa-v1-
       - name: Generar la maqueta
         run: npm run build-map
       - name: Guardar lo descargado
@@ -42,12 +48,6 @@ jobs:
         with:
           path: map-cache-*.json
           key: osm-v2-${{ github.run_id }}
-      - name: Recuperar la ortofoto descargada
-        uses: actions/cache/restore@v4
-        with:
-          path: ortho-cache
-          key: pnoa-v1-${{ github.run_id }}
-          restore-keys: pnoa-v1-
       - name: Preparar la ortofoto
         run: npm run build-imagery
       - name: Guardar la ortofoto descargada
