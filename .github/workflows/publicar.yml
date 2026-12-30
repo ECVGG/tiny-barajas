@@ -29,6 +29,11 @@ jobs:
       - name: Plantas reales del Catastro (opcional)
         continue-on-error: true
         run: npm run build-heights
+      - name: Plantas del IGN vía Overture Maps (alternativa al Catastro)
+        continue-on-error: true
+        run: |
+          pip install -q overturemaps
+          node build-overture.js
       - name: Generar la maqueta
         run: npm run build-map
       - name: Guardar lo descargado
