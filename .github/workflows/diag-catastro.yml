@@ -1,4 +1,4 @@
-name: Diagnóstico Catastro
+name: Diagnóstico fuentes de alturas
 on:
   workflow_dispatch:
   push:
@@ -19,3 +19,15 @@ jobs:
           echo | timeout 15 openssl s_client -connect www.catastro.hacienda.gob.es:443 -servername www.catastro.hacienda.gob.es 2>&1 | grep -E "Verif|verify|depth|issuer|s:|i:" | head -12 || true
           echo "=== Node"
           node -e "fetch('https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml').then(r=>console.log('HTTP',r.status)).catch(e=>console.log('Node:',e.message,e.cause&&(e.cause.code||e.cause.message)))"
+      - name: Overture Maps (edificios con altura) en el entorno del aeropuerto
+        continue-on-error: true
+        run: |
+          pip install -q overturemaps 2>&1 | tail -1
+          overturemaps download --bbox=-3.64,40.44,-3.52,40.54 -f geojson --type=building -o /tmp/ov.geojson 2>&1 | tail -3
+          node -e "
+          const fc=JSON.parse(require('fs').readFileSync('/tmp/ov.geojson','utf8'));const f=fc.features;
+          const c=(k)=>f.filter(x=>x.properties[k]!=null&&x.properties[k]!=='').length;
+          const src={};for(const x of f){const s=JSON.stringify((x.properties.sources||[]).map?.(q=>q.dataset)||x.properties.sources);src[s]=(src[s]||0)+1}
+          console.log('edificios',f.length,'con height',c('height'),'con num_floors',c('num_floors'));
+          console.log(Object.entries(src).sort((a,b)=>b[1]-a[1]).slice(0,6));
+          console.log(JSON.stringify(f.find(x=>x.properties.height)?.properties).slice(0,400));"
