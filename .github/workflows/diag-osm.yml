@@ -1,0 +1,19 @@
+name: Diagnóstico OSM
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/diag-osm.yml']
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultas Overpass
+        run: |
+          B="40.44,-3.64,40.54,-3.52"
+          q() { curl -sS -m 120 --data-urlencode "data=$1" https://overpass-api.de/api/interpreter || echo "FALLO"; }
+          echo "=== total edificios"; q "[out:json][timeout:90];way[\"building\"]($B);out count;" | tr -d '\n ' | cut -c1-300; echo
+          for k in height building:levels roof:shape roof:colour building:colour name; do
+            echo "=== con $k"; q "[out:json][timeout:90];way[\"building\"][\"$k\"]($B);out count;" | tr -d '\n ' | grep -o '"total":[0-9]*' | head -1
+          done
+          echo "=== muestra roof:shape"
+          q "[out:csv(::id,building,height,\"building:levels\",\"roof:shape\",\"roof:colour\",\"building:colour\",name;true;'|')][timeout:90];way[\"building\"][\"roof:shape\"]($B);out tags 40;"
