@@ -11,9 +11,7 @@ jobs:
         run: |
           B="40.44,-3.64,40.54,-3.52"
           q() { for u in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter; do r=$(curl -sS -m 100 -A "tiny-barajas (github.com/ECVGG)" --data-urlencode "data=$1" "$u" 2>/dev/null) && ! echo "$r" | grep -q "<html" && { echo "$r"; return; }; done; echo FALLO; }
-          echo "=== total edificios"; q "[out:json][timeout:90];way[\"building\"]($B);out count;" | tr -d '\n ' | cut -c1-300; echo
+          echo "=== total edificios"; q "[out:json][timeout:90];way[\"building\"]($B);out count;" | tr -d '\n ' | grep -o '"total":"[0-9]*"' | head -1
           for k in height building:levels roof:shape roof:colour building:colour name; do
-            echo "=== con $k"; q "[out:json][timeout:90];way[\"building\"][\"$k\"]($B);out count;" | tr -d '\n ' | grep -o '"total":[0-9]*' | head -1
+            echo "=== con $k"; q "[out:json][timeout:90];way[\"building\"][\"$k\"]($B);out count;" | tr -d '\n ' | grep -o '"total":"[0-9]*"' | head -1
           done
-          echo "=== muestra roof:shape"
-          q "[out:csv(::id,building,height,\"building:levels\",\"roof:shape\",\"roof:colour\",\"building:colour\",name;true;'|')][timeout:90];way[\"building\"][\"roof:shape\"]($B);out tags 40;"
