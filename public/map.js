@@ -485,9 +485,13 @@ const Scene = (() => {
               const r = box.heading * Math.PI / 180, ux = Math.sin(r), uy = Math.cos(r), vx = -uy, vy = ux;
               const tile = colour(t['roof:colour']) || roofs[Math.floor(hash(id) * 3)];
               // Cumbrera a lo largo del lado largo: cada escalón es más estrecho que el anterior.
-              [[1.0, h + 1, h + 1.8], [2.2, h + 1.8, h + 2.5]].forEach(([k, z0, z1], n) => {
-                const hw = box.w / 2 - 0.3, hd = box.d / 2 - k;
-                if (hd < 0.8) return;
+              // roof:shape real de OSM: a cuatro aguas (hipped/pyramidal) se estrecha por los cuatro lados;
+              // mansarda (gambrel) tiene un escalón más y más alto; el resto, a dos aguas.
+              const shape = t['roof:shape'] || '', hip = /^(hipped|pyramidal|half-hipped)$/.test(shape), gam = shape === 'gambrel';
+              const steps = gam ? [[0.8, h + 1, h + 2.2], [1.8, h + 2.2, h + 3.2], [2.8, h + 3.2, h + 3.7]] : [[1.0, h + 1, h + 1.8], [2.2, h + 1.8, h + 2.5]];
+              steps.forEach(([k, z0, z1], n) => {
+                const hw = hip ? box.w / 2 - k : box.w / 2 - 0.3, hd = box.d / 2 - k;
+                if (hd < 0.8 || hw < 0.8) return;
                 const ring = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => move(box.center, a * ux + b * vx, a * uy + b * vy));
                 blocks.push(f('Polygon', [[...ring, ring[0]]], { base: z0, top: z1, color: n ? '#a85c45' : tile, small: true, roof: true }));
               });
