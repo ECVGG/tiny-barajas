@@ -12,12 +12,18 @@
   },
   "scripts": {
     "start": "node server.js",
-    "build-map": "node build-map.js", "build-heights": "node build-heights.js",
-    "build-imagery": "node build-imagery.js", "build-tiles": "node build-tiles.js",
-    "demo": "node server.js --demo"
+    "build-map": "node build-map.js",
+    "build-heights": "node build-heights.js",
+    "build-imagery": "node build-imagery.js",
+    "build-tiles": "node build-tiles.js",
+    "demo": "node server.js --demo",
+    "vendor": "node -e \"const fs=require('fs');fs.mkdirSync('public/vendor',{recursive:true});for(const f of ['maplibre-gl.js','maplibre-gl.css'])fs.copyFileSync('node_modules/maplibre-gl/dist/'+f,'public/vendor/'+f)\"",
+    "prestart": "npm run vendor",
+    "predemo": "npm run vendor"
   },
   "devDependencies": {
     "geojson-vt": "4.0.2",
+    "maplibre-gl": "^4.7.1",
     "sharp": "0.33.5",
     "vt-pbf": "3.1.3"
   }

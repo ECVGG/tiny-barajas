@@ -4,3 +4,7 @@
   Cache-Control: public, max-age=600, stale-while-revalidate=86400
 /*.js
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
+/vendor/*
+  Cache-Control: public, max-age=604800, immutable
+/ortho/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

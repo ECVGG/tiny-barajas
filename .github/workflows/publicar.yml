@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+      - name: Copiar MapLibre al sitio (sin depender de unpkg)
+        run: npm run vendor
       - name: Recuperar el mapa descargado
         uses: actions/cache/restore@v4
         with:
