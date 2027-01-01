@@ -1,0 +1,18 @@
+name: Diagnóstico fuentes 3D
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/diag-3d.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Accesibilidad
+        run: |
+          for u in https://datos.madrid.es/ https://geoportal.madrid.es/ https://centrodedescargas.cnig.es/CentroDescargas/ https://datos.gob.es/en/catalogo/l01280796-modelo-tridimensional-de-edificaciones-de-la-cartografia-base-municipal1 https://geoportal.madrid.es/IDEAM_WBGEOPORTAL/dataset.iam?id=; do
+            echo "== $u"; curl -sS -m 20 -A "tiny-barajas (github.com/ECVGG)" -o /tmp/o.html -w "%{http_code} %{size_download}\n" "$u" 2>&1 | tail -1
+          done
+      - name: Ficha del modelo 3D
+        run: |
+          curl -sS -m 30 -L -A "tiny-barajas (github.com/ECVGG)" "https://datos.gob.es/en/catalogo/l01280796-modelo-tridimensional-de-edificaciones-de-la-cartografia-base-municipal1" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | grep -i -E "download|formato|format|licen|http[^ ]+\.(zip|gml|shp|obj|json|geojson|kml)|wfs|wms" | head -20 || true
+          curl -sS -m 30 -L -A "tiny-barajas (github.com/ECVGG)" "https://datos.gob.es/en/catalogo/l01280796-modelo-tridimensional-de-edificaciones-de-la-cartografia-base-municipal1" | grep -o 'href="http[^"]*"' | grep -v -E "datos.gob.es|w3.org" | head -20 || true
