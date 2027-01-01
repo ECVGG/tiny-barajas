@@ -59,9 +59,13 @@ jobs:
       - run: npm run build-tiles
       - name: Informe de pesos
         run: |
-          ls -l public/scene.json; echo "gzip: $(gzip -9c public/scene.json | wc -c)"; echo "brotli: $(brotli -c public/scene.json 2>/dev/null | wc -c)"
-          node -e "const s=require('./public/scene.json');for(const k of Object.keys(s))console.log(k,Array.isArray(s[k])?s[k].length:'',JSON.stringify(s[k]).length)"
-          echo "ortho: $(find public/ortho -name '*.webp' | wc -l) teselas, $(du -sh public/ortho | cut -f1)"; du -sh public/tiles 2>/dev/null; du -sh public/*.js | sort -h | tail -4
+          echo "index.json: $(wc -c < public/tiles/index.json) bytes, gzip $(gzip -9c public/tiles/index.json | wc -c)"
+          echo "teselas vectoriales: $(find public/tiles -name '*.pbf' | wc -l), total $(du -sh public/tiles | cut -f1)"
+          find public/tiles -name '*.pbf' -printf '%s %P\n' | sort -n | tail -5
+          echo "media gzip por tesela: $(find public/tiles -name '*.pbf' | head -200 | xargs -I{} sh -c 'gzip -9c {} | wc -c' | awk '{s+=$1;n++} END{print int(s/n)}')"
+          echo "ortho: $(find public/ortho -name '*.webp' | wc -l) teselas, $(du -sh public/ortho | cut -f1)"; ls public/ortho | head -3; find public/ortho/17 -name '*.webp' -printf '%s\n' | awk '{s+=$1;n++} END{print "z17 media",int(s/n)}'
+          du -sh public/*.js | sort -h | tail -4
+
       - name: Publicar en Cloudflare
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4 deploy
