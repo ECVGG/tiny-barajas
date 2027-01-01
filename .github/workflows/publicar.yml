@@ -64,6 +64,8 @@ jobs:
           echo "index.json: $(wc -c < public/tiles/index.json) bytes, gzip $(gzip -9c public/tiles/index.json | wc -c)"
           echo "teselas vectoriales: $(find public/tiles -name '*.pbf' | wc -l), total $(du -sh public/tiles | cut -f1)"
           find public/tiles -name '*.pbf' -printf '%s %P\n' | sort -n | tail -5
+          for t in 13/4014/3085 13/4014/3087 12/2007/1542; do [ -f public/tiles/$t.pbf ] && echo "$t raw $(wc -c < public/tiles/$t.pbf) gzip $(gzip -9c public/tiles/$t.pbf | wc -c)"; done
+          echo "tesela z13 mayor por capa:"; node -e "const V=require('@mapbox/vector-tile');" 2>/dev/null || true
           echo "media gzip por tesela: $(find public/tiles -name '*.pbf' | head -200 | xargs -I{} sh -c 'gzip -9c {} | wc -c' | awk '{s+=$1;n++} END{print int(s/n)}')"
           echo "ortho: $(find public/ortho -name '*.webp' | wc -l) teselas, $(du -sh public/ortho | cut -f1)"; ls public/ortho | head -3; find public/ortho/17 -name '*.webp' -printf '%s\n' | awk '{s+=$1;n++} END{print "z17 media",int(s/n)}'
           du -sh public/*.js | sort -h | tail -4

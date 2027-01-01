@@ -23,8 +23,8 @@ for (const name of ['ground', 'lines', 'marks', 'blocks', 'lights']) {
       for (let y = ty(north + 0.025, z); y <= ty(south - 0.025, z); y++) {
         const tile = index.getTile(z, x, y);
         if (!tile) continue;
-        // Casas y árboles solo existen de cerca: las teselas lejanas pesan menos.
-        const features = z < 13 ? tile.features.filter((f) => !f.tags?.small) : tile.features;
+        // Casas, árboles y detalles (small) solo se dibujan desde el zoom 14: las teselas lejanas pesan menos.
+        const features = z < 14 ? tile.features.filter((f) => !f.tags?.small) : tile.features;
         if (!features.length) continue;
         const key = `${z}/${x}/${y}`;
         if (!tiles.has(key)) tiles.set(key, {});
