@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['.github/workflows/live-check.yml', 'live-check.js']
+permissions:
+  contents: write
 jobs:
   live:
     runs-on: ubuntu-latest
@@ -15,6 +17,12 @@ jobs:
           curl -sSI -H "Accept-Encoding: gzip, br" https://tiny-barajas.tinybarajas.workers.dev/ | head -12
           curl -sSI -H "Accept-Encoding: gzip, br" https://tiny-barajas.tinybarajas.workers.dev/tiles/index.json | head -12
       - run: node live-check.js
+      - name: Guardar capturas en la rama capturas
+        if: always()
+        run: |
+          N="$(git log -1 --format=%an)"; E="$(git log -1 --format=%ae)"
+          mkdir /tmp/c && cp live-*.png /tmp/c && cd /tmp/c && git init -q -b capturas && git config user.name "$N" && git config user.email "$E"
+          git add . && git commit -qm "Capturas en vivo" && git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capturas
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturas, path: live-*.png }
