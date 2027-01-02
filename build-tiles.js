@@ -35,7 +35,8 @@ for (const name of ['ground', 'lines', 'marks', 'blocks', 'lights']) {
 const out = path.join(PUB, 'tiles');
 fs.rmSync(out, { recursive: true, force: true });
 for (const [key, layers] of tiles) {
-  const file = path.join(out, key + '.pbf');
+  // Extensión .json a propósito: Cloudflare solo comprime (br/zstd) tipos de texto y el .pbf viajaba sin comprimir.
+  const file = path.join(out, key + '.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, vtpbf.fromGeojsonVt(layers, { version: 2 }));
 }

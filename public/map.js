@@ -767,7 +767,7 @@ const Scene = (() => {
 
   function addLayers(map, tiled) {
     const empty = { type: 'FeatureCollection', features: [] };
-    if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.pbf'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [tiled.limit?.[0] - 0.03 || -3.66, tiled.limit?.[1] - 0.025 || 40.41, tiled.limit?.[2] + 0.03 || -3.48, tiled.limit?.[3] + 0.025 || 40.58] });
+    if (tiled) map.addSource('tiles', { type: 'vector', tiles: [location.origin + '/tiles/{z}/{x}/{y}.json'], minzoom: tiled.minzoom, maxzoom: tiled.maxzoom, bounds: [tiled.limit?.[0] - 0.03 || -3.66, tiled.limit?.[1] - 0.025 || 40.41, tiled.limit?.[2] + 0.03 || -3.48, tiled.limit?.[3] + 0.025 || 40.58] });
     else for (const id of ['ground', 'lines', 'marks', 'blocks', 'lights']) map.addSource(id, { type: 'geojson', data: empty, maxzoom: 19, tolerance: 0.1 });
     const add = (id, type, source, paint, extra = {}) => map.addLayer({ id, type, paint, ...extra, ...(tiled ? { source: 'tiles', 'source-layer': source } : { source }) });
     const only = (kind) => ({ filter: ['==', ['get', 'kind'], kind], layout: { 'line-join': 'round', 'line-cap': 'round' } });
