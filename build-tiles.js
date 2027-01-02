@@ -40,8 +40,6 @@ for (const [key, layers] of tiles) {
   fs.writeFileSync(file, vtpbf.fromGeojsonVt(layers, { version: 2 }));
 }
 if (!tiles.size) throw new Error('No se ha generado ninguna tesela');
-// Coordenadas a 6 decimales (~10 cm): el índice es lo primero que se descarga.
-const round = (v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : Array.isArray(v) ? v.map(round) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, round(x)])) : v);
-fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify(round({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates, signs: scene.signs, bridges: scene.bridges, roads: scene.roads, towers: scene.towers })));
+fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ minzoom: MINZ, maxzoom: MAXZ, limit: scene.limit, gates: scene.gates, signs: scene.signs, bridges: scene.bridges, roads: scene.roads, towers: scene.towers }));
 fs.rmSync(path.join(PUB, 'scene.json')); // ya no se publica
 console.log(`${tiles.size} teselas en public/tiles`);
