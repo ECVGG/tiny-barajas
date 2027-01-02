@@ -1,0 +1,20 @@
+name: Prueba en vivo
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/live-check.yml', 'live-check.js']
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: |
+          curl -sSI -H "Accept-Encoding: gzip, br" https://tiny-barajas.tinybarajas.workers.dev/ | head -12
+          curl -sSI -H "Accept-Encoding: gzip, br" https://tiny-barajas.tinybarajas.workers.dev/tiles/index.json | head -12
+      - run: node live-check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capturas, path: live-*.png }
